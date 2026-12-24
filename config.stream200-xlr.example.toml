@@ -71,8 +71,8 @@ tray           = true   # system-tray icon: config quick-open, start-at-login to
 
 [[pages]]
 name  = "Main"
-lanes = ["mic:Hercules_XLR_Pure", "default", "Discord", "game"]          # encoders 1..4
-buttons = ["mute:mic:Hercules_XLR_Pure", "mute:default", "mute:Discord", "mute:game"]
+lanes = ["mic:hercules", "default", "Discord", "game"]          # encoders 1..4
+buttons = ["mute:mic:hercules", "mute:default", "mute:Discord", "mute:game"]
 # ui.py display fields (optional): icon = a name from the icons/ folder ("music" finds
 # icons/music.svg) OR an explicit file path for custom icons ("~/Pictures/me.png",
 # "/opt/art/cat.svg" — abs/~/$VAR/repo-relative). See icons/README.md. "" clears the slot.
