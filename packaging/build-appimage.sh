@@ -239,6 +239,9 @@ ln -sf hercules-stream.png "$APPDIR/.DirIcon"
 #    next to $OUT), so run it from $DIST to keep both artifacts together there. zsyncmake (apt
 #    'zsync') must be on PATH for the .zsync — the release workflow installs it; a local build
 #    without it still embeds the update-info but skips the .zsync.
+# Normalize permissions for users extracting/running the AppImage.
+chmod -R a+rX "$APPDIR"
+chmod a+rx "$APPDIR/AppRun"
 OUT="$DIST/Hercules-Stream-Linux-$VERSION-$ARCH.AppImage"
 UPDATE_INFO="gh-releases-zsync|AlexanderKiefer|hercules-stream-linux|latest|Hercules-Stream-Linux-*-$ARCH.AppImage.zsync"
 rm -f "$OUT" "$OUT.zsync"     # unlink first: overwriting a RUNNING AppImage fails with ETXTBSY
