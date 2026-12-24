@@ -104,7 +104,7 @@ find "$PAY/src" -name __pycache__ -type d -prune -exec rm -rf {} +
 rm -f "$PAY/src/build_overrides.toml"   # never ship a dev-local override; --set re-bakes it below
 sed -i "s/^VERSION = .*/VERSION = \"$VERSION\"/" "$PAY/src/ui.py"   # tray/help version
 cp -r "$ROOT/fonts" "$PAY/fonts"
-cp "$ROOT/config.example.toml" "$ROOT/99-hercules-stream.rules" "$PAY/"
+cp "$ROOT/config.example.toml" "$ROOT/config.stream200-xlr.example.toml" "$ROOT/99-hercules-stream.rules" "$PAY/"
 [ -f "$ROOT/LICENSE" ] && cp "$ROOT/LICENSE" "$PAY/"
 # icons: pre-render the SVG set to 32x32 PNG (drops the runtime rsvg-convert dependency;
 # the icon stem index resolves either extension, so configs keep using bare names)
@@ -240,7 +240,7 @@ ln -sf hercules-stream.png "$APPDIR/.DirIcon"
 #    'zsync') must be on PATH for the .zsync — the release workflow installs it; a local build
 #    without it still embeds the update-info but skips the .zsync.
 OUT="$DIST/Hercules-Stream-Linux-$VERSION-$ARCH.AppImage"
-UPDATE_INFO="gh-releases-zsync|cont1nuity|hercules-stream-linux|latest|Hercules-Stream-Linux-*-$ARCH.AppImage.zsync"
+UPDATE_INFO="gh-releases-zsync|AlexanderKiefer|hercules-stream-linux|latest|Hercules-Stream-Linux-*-$ARCH.AppImage.zsync"
 rm -f "$OUT" "$OUT.zsync"     # unlink first: overwriting a RUNNING AppImage fails with ETXTBSY
 ( cd "$DIST" && ARCH=$ARCH "$AIT" --appimage-extract-and-run -u "$UPDATE_INFO" "$APPDIR" "$OUT" )
 [ -f "$OUT.zsync" ] || echo ">> note: no .zsync produced (install 'zsync' to enable delta updates)"
