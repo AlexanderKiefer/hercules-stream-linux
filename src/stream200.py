@@ -130,11 +130,12 @@ BUTTON_BITS = {                  # control name -> (byte, bit)
 #     bytes 84..91 (signed int16 level fields, e.g. value at 88-89, nonzero in all 7233 frames,
 #     ramping/oscillating in audio-correlated windows 16-55s/91-116s/118-139s) — NOT dial sweeps.
 DIAL_FIELDS = {                  # control name -> (offset, kind in _DIAL_SIZE)
-    "dial1":   (28, "f32"),   # CONFIRMED offset (turned dial = UAC2 CN1/CN2, exact window); lane label LIKELY
-    "dial2":   (16, "f32"),   # CONFIRMED dial (clean 0..10000 sweep 93-104s; off48 == off16 mirror, not wired); no CN
-    "dial3":   (80, "f32"),   # CONFIRMED dial (clean CCW/CW sweep 68-77s; NOT VU); no CN
-    "dial4":   None,          # UNKNOWN — 4th main dial genuinely ABSENT from this capture (no sweep window)
-    "headset": (92, "u8"),    # CONFIRMED — bounded ~270° pot, absolute 0..100, sweep 158-167s (see ABSOLUTE_DIALS)
+    # MEASURED ON REAL HARDWARE (dialscan, 2026-12-23): each main dial = little-endian 16-bit counter
+    "dial1":   (84, "u16"),   # left-most dial
+    "dial2":   (86, "u16"),
+    "dial3":   (88, "u16"),
+    "dial4":   (90, "u16"),
+    "headset": (80, "f32"),   # bounded pot, float ~0..10000 -> percent = value / 100 (see ABSOLUTE_DIALS)
 }
 _DIAL_SIZE = {"u8": 1, "u16": 2, "u32": 4, "f32": 4}   # bytes per dial-field kind
 # Bounded-pot dials whose value IS the volume (absolute): emit a ("dial_abs", name, percent) set
@@ -263,8 +264,9 @@ def decode_events(frame, state):
         if prev is None:
             continue
         if name in ABSOLUTE_DIALS:                 # bounded pot: position IS the volume %
-            pct = max(0, min(100, int(round(val))))
-            if pct != max(0, min(100, int(round(prev)))):
+            scale = 100.0 if kind == "f32" else 1.0
+            pct = max(0, min(100, int(round(val / scale))))
+            if pct != max(0, min(100, int(round(prev / scale)))):
                 ev.append(("dial_abs", name, pct))
             continue
         if kind == "f32":
@@ -273,6 +275,7 @@ def decode_events(frame, state):
             delta, unit = _signed_delta(val, prev, _DIAL_SIZE[kind]), state["cps"]
         if not delta:
             continue
+        delta *= state.get("sign", 1)
         acc = state["dial_acc"].get(name, 0.0) + delta
         steps = int(acc / unit)                    # trunc toward 0; works for either sign
         if steps:
@@ -288,6 +291,28 @@ def _is_access_error(e):
         return True
     s = str(e).lower()
     return "access" in s or "permission" in s or "denied" in s
+
+
+MIC_INIT_PACKETS = [   # Geraetestart: 12x op03 + 1x op04 (Mikrofon an), 5x op05 (Mikrofon im Geraet auf Regler 1)
+    "580000000103d90000000000ff7f000000000000000084c20000803f0000c842000040c100008040010000000000803f0000c8420000a040000001000000f041cdcc4c3fcdcc4cbe010000000000c0c00000803f00007042",
+    "580000000103d900000000000004000000000000000084c20000803f0000c842000040c100008040010000000000803f0000c8420000a0400100020000f04a46cdcc4c3f9a9939c0010000000000c0c00000803f00007042",
+    "580000000103d900000000000004000000000000000084c20000803f0000c842000040c100008040010000000000803f0000c8420000a040020000000000fa42cdcc4c3f00000000010000000000c0c00000803f00007042",
+    "580000000103d900000000000004000000000000000084c20000803f0000c842000040c100008040010000000000803f0000c8420000a0400300000000007a43cdcc4c3f00000000010000000000c0c00000803f00007042",
+    "580000000103d900000000000004000000000000000084c20000803f0000c842000040c100008040010000000000803f0000c8420000a040040000000000fa43cdcc4c3f00000000010000000000c0c00000803f00007042",
+    "580000000103d900000000000004000000000000000084c20000803f0000c842000040c100008040010000000000803f0000c8420000a0400500000000007a44cdcc4c3f00000000010000000000c0c00000803f00007042",
+    "580000000103d900000000000004000000000000000084c20000803f0000c842000040c100008040010000000000803f0000c8420000a040060000000000fa44cdcc4c3f00000000010000000000c0c00000803f00007042",
+    "580000000103d900000000000004000000000000000084c20000803f0000c842000040c100008040010000000000803f0000c8420000a0400700000000007a45cdcc4c3f00000000010000000000c0c00000803f00007042",
+    "580000000103d900000000000004000000000000000084c20000803f0000c842000040c100008040010000000000803f0000c8420000a040080000000000fa45cdcc4c3f00000000010000000000c0c00000803f00007042",
+    "580000000103d900000000000004000000000000000084c20000803f0000c842000040c100008040010000000000803f0000c8420000a0400900000000803b46cdcc4c3f00000000010000000000c0c00000803f00007042",
+    "580000000103d900000000000004000000000000000084c20000803f0000c842000040c100008040010000000000803f0000c8420000a0400a00000000007a46cdcc4c3f00000000010000000000c0c00000803f00007042",
+    "580000000103d900000000000004000000000000000084c20000803f0000c842000040c100008040010000000000803f0000c8420000a0400b00000000409c46cdcc4c3f00000000010000000000c0c00000803f00007042",
+    "280000000104da000000000001000000000300000000000000000000000000000000000000000000",
+    "480000000105f70000000000020000000000000000010903000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "480000000105120000000000400000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000010270000",
+    "480000000105130000000000400000000100000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000",
+    "480000000105140000000000400000000200000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000",
+    "480000000105150000000000400000000300000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000010270000",
+]
 
 
 class Transport:
@@ -347,6 +372,13 @@ class Transport:
                     "    sudo cp %s /etc/udev/rules.d/ && sudo udevadm control --reload-rules"
                     " && sudo udevadm trigger" % os.path.join(ROOT, "99-hercules-stream.rules"))
             raise SystemExit("IF%d busy — another process holds it." % IFACE)
+        # IF3 endpoints 0x01/0x81 exist only on alternate setting 1.
+        try:
+            dev.set_interface_altsetting(interface=IFACE, alternate_setting=1)
+        except self._core.USBError as e:
+            self._util.release_interface(dev, IFACE)
+            self._util.dispose_resources(dev)
+            raise RuntimeError("Cannot activate IF3 alternate setting 1: %s" % e) from e
         self.dev = dev
         try:                                       # resolve OUT maxpacket for the ZLP rule
             for intf in dev.get_active_configuration():
@@ -356,7 +388,22 @@ class Transport:
                             self.maxout = int(ep.wMaxPacketSize)
         except Exception:
             pass
+        self._send_mic_init()
         return self.pid
+
+    def _send_mic_init(self):
+        # Gleiche Pakete und Reihenfolge wie hercules_replay2.py
+        for i, h in enumerate(MIC_INIT_PACKETS):
+            p = bytearray(bytes.fromhex(h))
+            p[6] = (i + 1) & 0xFF
+            try:
+                self.write(bytes(p))
+                self.read_in(512, timeout=400)
+            except Exception as exc:
+                print("XLR-Initialisierung: Paket %d/%d (Opcode %02x) fehlgeschlagen: %s" % (
+                    i + 1, len(MIC_INIT_PACKETS), p[5], exc), file=sys.stderr)
+                raise RuntimeError("XLR-Initialisierung unvollstaendig") from exc
+            time.sleep(0.02)
 
     def write(self, buf):
         self.dev.write(EP_OUT, buf, timeout=800)
@@ -456,6 +503,323 @@ class _Daemon:
                 self.worker.q.put(("setvol", self.cm.headset_lane, pct))
 
 
+import re as _re
+import shutil as _shutil
+import threading as _th
+
+
+import subprocess as _sp
+
+
+class _Pegelmesser:
+    # Je Feld laufen parec-Prozesse; ein Lesethread merkt sich den Spitzenpegel (0..1).
+    def __init__(self):
+        self.slots = [None] * 4          # (spec, [(proc, thread)], [pegel])
+        self.lock = _th.Lock()
+
+    @staticmethod
+    def _quelle(lane):
+        if not lane or lane == "unbelegt":
+            return None
+        if lane.startswith("mic"):
+            muster = lane.partition(":")[2].lower() or "hercules"
+            out = _sp.run(["pactl", "list", "short", "sources"], capture_output=True, text=True).stdout
+            for z in out.splitlines():
+                t = z.split("\t")
+                if len(t) > 1 and muster in t[1].lower() and not t[1].endswith(".monitor"):
+                    # The actual XLR input is AUX4/AUX5. Ignore remapped XLR_Pure here:
+                    # this meter reads the original ten-channel hardware source.
+                    if "10ch" not in z or ".multichannel-input" not in t[1]:
+                        continue
+                    return (("-d", t[1], "--channels=10",
+                             "--channel-map=" + ",".join("aux%d" % n for n in range(10)), "MIC"),)
+            return None
+        if lane in ("default", "master"):
+            return (("-d", "@DEFAULT_MONITOR@", "--channels=2"),)
+        try:
+            idx = sorted(si["index"] for si in S.match_inputs(lane))
+        except Exception:
+            idx = []
+        return tuple(("--monitor-stream=%d" % i, "--channels=2") for i in idx) or None
+
+    def _lesen(self, proc, pegel, kanaele, nur_mic):
+        import array
+        rahmen = 2 * kanaele
+        rest = b""
+        try:
+            while True:
+                d = proc.stdout.read1(4096) if hasattr(proc.stdout, "read1") else proc.stdout.read(4096)
+                if not d:
+                    break
+                d = rest + d
+                n = len(d) - len(d) % rahmen
+                rest = d[n:]
+                a = array.array("h", d[:n])
+                if nur_mic:              # XLR liegt auf AUX4/AUX5 (Messung mit expliziter 10-Kanal-AUX-Map)
+                    werte = [abs(a[i + c]) for i in range(0, len(a), kanaele) for c in (4, 5)]
+                else:
+                    werte = [abs(x) for x in a]
+                spitze = (max(werte) if werte else 0) / 32768.0
+                pegel[0] = max(spitze, pegel[0] * 0.85)
+        except Exception:
+            pass
+
+    def setzen(self, lanes):
+        with self.lock:
+            for i in range(4):
+                try:
+                    spec = self._quelle(lanes[i] if i < len(lanes) else "")
+                except Exception:
+                    spec = None
+                alt = self.slots[i]
+                if alt and alt[0] == spec:
+                    continue
+                if alt:
+                    for p, _t in alt[1]:
+                        p.kill()
+                pegel = [0.0]
+                procs = []
+                for arg in spec or ():
+                    mic = "MIC" in arg
+                    arg = [x for x in arg if x != "MIC"]
+                    kan = int([x for x in arg if x.startswith("--channels=")][0].split("=")[1])
+                    try:
+                        p = _sp.Popen(["parec", "--raw", "--format=s16le", "--rate=16000",
+                                       "--latency-msec=40"] + arg, stdout=_sp.PIPE, stderr=_sp.DEVNULL)
+                    except Exception:
+                        continue
+                    t = _th.Thread(target=self._lesen, args=(p, pegel, kan, mic), daemon=True)
+                    t.start()
+                    procs.append((p, t))
+                self.slots[i] = (spec, procs, pegel)
+
+    def wert(self, i):
+        s = self.slots[i]
+        if not s or not s[1]:
+            return None
+        v = s[2][0]
+        s[2][0] = v * 0.85                # abklingen, wenn nichts mehr kommt
+        return v
+
+    def stop(self):
+        with self.lock:
+            for s in self.slots:
+                for p, _t in (s[1] if s else ()):
+                    try:
+                        p.kill()
+                    except Exception:
+                        pass
+
+
+class _StatusAnzeige(_th.Thread):
+    # Statusblock im Terminal: Seite, Spuren mit Lautstaerke + Live-Pegel, Tastenbelegung, letzte Eingabe.
+    ZEILEN = 10
+
+    def __init__(self, dmn):
+        super().__init__(daemon=True)
+        self.dmn = dmn
+        self.lock = _th.Lock()
+        self.ende = _th.Event()
+        self.lanes = None
+        self.zust = None
+        self.letzte = "noch keine Eingabe"
+        self.gezeichnet = False
+        self.pegel = _Pegelmesser()
+
+    @staticmethod
+    def _text(ev):
+        art, name, wert = ev
+        name = str(name)
+        if art == "dial":
+            return "Regler %s gedreht (%+d)" % (name[-1], wert)
+        if art == "dial_abs":
+            return "Kopfhörerregler %s%%" % wert
+        if art == "button":
+            if wert != "press":
+                return None
+            if name.startswith("push"):
+                return "Regler %s gedrückt" % name[-1]
+            if name.startswith("act"):
+                return "Taste %s gedrückt" % name[-1]
+            return "Taste rechts gedrückt: %s" % name
+        return str(ev)
+
+    def event(self, ev):
+        try:
+            t = self._text(ev)
+            if t is not None:
+                self.letzte = "%s  %s" % (time.strftime("%H:%M:%S"), t)
+        except Exception:
+            pass
+
+    @staticmethod
+    def _balken(v, n):
+        if v is None:
+            return "-" * n
+        import math
+        db = 20 * math.log10(v) if v > 0 else -99
+        k = max(0, min(n, int(round((db + 60) / 60.0 * n))))
+        return "#" * k + "." * (n - k)
+
+    def _zeichnen(self):
+        with self.lock:
+            if self.lanes is None:
+                return
+            d = self.dmn
+            z = []
+            seite = d.pages[d.page].get("name", d.page + 1) if d.pages else "-"
+            z.append("Hercules Stream 200 XLR   Seite: %s (%d/%d)" % (seite, d.page + 1, max(1, len(d.pages))))
+            z.append("-" * 72)
+            z.append("Feld Spur           Lautst.  Pegel (-60..0 dB)       Zustand")
+            for i in range(4):
+                m = self.lanes[i] if i < len(self.lanes) else ""
+                s = self.zust[i] if i < len(self.zust) else None
+                peg = self._balken(self.pegel.wert(i), 22)
+                if not m:
+                    z.append(" %d   (nicht belegt)" % (i + 1))
+                elif s is None or (s.get("dev") is None and s.get("si") is None):
+                    z.append(" %d   %-14s   -     [%s] nicht gefunden" % (i + 1, m[:14], peg))
+                else:
+                    pct = max(0, min(100, int(s.get("pct") or 0)))
+                    z.append(" %d   %-14s %4d%%   [%s] %s" % (
+                        i + 1, m[:14], pct, peg, "STUMM" if s.get("muted") else ""))
+            z.append("-" * 72)
+            z.append("Tasten: " + " | ".join("%d %s" % (i + 1, t or "-") for i, t in enumerate(d._page_buttons())))
+            z.append("Letzte Eingabe: " + self.letzte)
+            breite = max(20, _shutil.get_terminal_size((100, 24)).columns - 1)
+            out = []
+            if self.gezeichnet:
+                out.append("\033[%dA" % self.ZEILEN)
+            for zeile in z:
+                out.append("\r\033[K" + zeile[:breite] + "\n")
+            sys.stdout.write("".join(out))
+            sys.stdout.flush()
+            self.gezeichnet = True
+
+    def run(self):
+        try:
+            from ui import lane_state, audio_snapshot
+        except Exception as e:
+            sys.stdout.write("Statusanzeige nicht verfügbar: %s\n" % e)
+            return
+        naechste = 0.0
+        while not self.ende.is_set():
+            jetzt = time.monotonic()
+            if jetzt >= naechste:                # Lautstaerken + Quellen alle 1,5 s
+                naechste = jetzt + 1.5
+                try:
+                    lanes = list(self.dmn._lanes())
+                    snap = audio_snapshot()
+                    zust = [lane_state(m, snap) if m else None for m in lanes]
+                    with self.lock:
+                        self.lanes, self.zust = lanes, zust
+                    self.pegel.setzen(lanes)
+                except Exception as e:
+                    self.letzte = "Fehler beim Lesen: %s" % e
+            try:
+                self._zeichnen()                 # Pegel 10x pro Sekunde
+            except Exception:
+                pass
+            self.ende.wait(0.1)
+
+    def stop(self):
+        self.ende.set()
+        self.pegel.stop()
+
+
+import queue as _qu
+import subprocess as _sp
+
+
+class _LautstaerkeHalter(_th.Thread):
+    # Setzt neue Audiostroeme eines Programms auf den zuletzt am Regler eingestellten Wert.
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.ziel = {}                 # lane-match -> (prozent, stumm)
+        self.bekannt = set()           # Strom-Indizes, die schon existierten
+        self.q = _qu.Queue()
+        self.neu = _th.Event()
+        self.ende = _th.Event()
+        self.proc = None
+
+    def merken(self, res):
+        # wird aus der Hauptschleife aufgerufen: nur einreihen, nichts Langsames tun
+        try:
+            if res and res[0] == "lane":
+                self.q.put(res)
+                self.neu.set()
+        except Exception:
+            pass
+
+    def _lernen(self, res):
+        _, match, pct, muted = res
+        if match in ("default", "master") or S.mic_match(match) is not None:
+            return                      # Geraete (Master/Mikrofon) behalten ihren Wert selbst
+        if not S.match_inputs(match):
+            return                      # kein Strom vorhanden -> der gemeldete Wert ist bedeutungslos
+        self.ziel[match] = (max(0, min(100, int(pct))), bool(muted))
+
+    def anwenden(self):
+        items = S.sink_inputs()
+        neu = [si for si in items if si["index"] not in self.bekannt]
+        self.bekannt = {si["index"] for si in items}
+        if not neu or not self.ziel:
+            return 0
+        n = 0
+        for match, (pct, muted) in list(self.ziel.items()):
+            for si in S.match_inputs(match, neu):
+                if si.get("vol") is None or int(si["vol"]) != pct:
+                    S._pactl("set-sink-input-volume", str(si["index"]), "%d%%" % pct)
+                    n += 1
+                if bool(si.get("mute")) != muted:
+                    S._pactl("set-sink-input-mute", str(si["index"]), "1" if muted else "0")
+                    n += 1
+        return n
+
+    def _lesen(self):
+        try:
+            for line in self.proc.stdout:
+                if "'new'" in line and "sink-input" in line:
+                    self.neu.set()
+        except Exception:
+            pass
+
+    def run(self):
+        try:
+            self.bekannt = {si["index"] for si in S.sink_inputs()}
+        except Exception:
+            self.bekannt = set()
+        try:
+            self.proc = _sp.Popen(["pactl", "subscribe"], stdout=_sp.PIPE, stderr=_sp.DEVNULL, text=True)
+            _th.Thread(target=self._lesen, daemon=True).start()
+        except Exception:
+            self.proc = None
+        while not self.ende.is_set():
+            hat = self.neu.wait(1.0)
+            self.neu.clear()
+            try:
+                while True:
+                    try:
+                        res = self.q.get_nowait()
+                    except _qu.Empty:
+                        break
+                    self._lernen(res)
+                if hat:
+                    time.sleep(0.03)    # dem neuen Strom Zeit geben, vollstaendig zu erscheinen
+                    self.anwenden()
+            except Exception:
+                pass
+
+    def stop(self):
+        self.ende.set()
+        self.neu.set()
+        try:
+            if self.proc:
+                self.proc.terminate()
+        except Exception:
+            pass
+
+
 def run_daemon(cfg, cfgpath=None, debug=False):
     """The Stream 200 XLR daemon: poll telemetry → drive PipeWire. The 4 main lanes/buttons
     behave exactly like the Stream 100 (pages); the right-side buttons + headset dial come from
@@ -466,6 +830,9 @@ def run_daemon(cfg, cfgpath=None, debug=False):
 
     settings = cfg.get("settings", {})
     verbose = bool(settings.get("verbose", True))
+    _status_an = sys.stdout.isatty() and not os.environ.get("HERCULES_PLAIN")
+    if _status_an:
+        verbose = False          # die Statusanzeige ersetzt die Textmeldungen
     s200 = cfg.get("stream200", {}) or {}
     cps = s200.get("counts_per_step", settings.get("counts_per_step", 6))
     dial_step = float(s200.get("dial_step", DIAL_STEP_DEFAULT))   # f32 units/step (calibrate HW)
@@ -475,6 +842,8 @@ def run_daemon(cfg, cfgpath=None, debug=False):
     dbg = Dbg(debug)
     tr = Transport()
     pid = tr.open()
+    import xlr_source as _xlr_source
+    _xlr_source.ensure_xlr_pure()
     worker = AudioWorker(verbose, dbg)
     worker.start()                              # meter_factory stays None: no panel VU on 200
     dmn = _Daemon(cfg, worker, verbose)
@@ -498,7 +867,13 @@ def run_daemon(cfg, cfgpath=None, debug=False):
     dbg.log("STREAM200 daemon start pid=%04x pages=%d mapped_btn=%d mapped_dial=%d poll_hz=%.0f",
             pid, len(dmn.pages), n_btn, n_dial, poll_hz)
 
+    _status = _StatusAnzeige(dmn) if _status_an else None
+    if _status:
+        _status.start()
+    _halter = _LautstaerkeHalter()
+    _halter.start()
     state = new_state(cps, dial_step)
+    state["sign"] = -1 if s200.get("invert_dials", False) else 1
     seq = 1
     next_t = time.monotonic()
     last_mon = next_t
@@ -514,9 +889,12 @@ def run_daemon(cfg, cfgpath=None, debug=False):
                     n_ev += 1
                     dbg("EVENT %s", ev)
                     dmn.handle(ev)
+                    if _status:
+                        _status.event(ev)
             while True:                          # drain worker readbacks (no display: discard)
                 try:
-                    worker.results.get_nowait()
+                    _res = worker.results.get_nowait()
+                    _halter.merken(_res)
                 except Exception:
                     break
             now = time.monotonic()
@@ -535,6 +913,9 @@ def run_daemon(cfg, cfgpath=None, debug=False):
         print("\nstopping.")
     finally:
         dbg.log("STREAM200 daemon stop polls=%d telemetry=%d events=%d", n_poll, n_telem, n_ev)
+        _halter.stop()
+        if _status:
+            _status.stop()
         tr.close()
 
 
@@ -612,7 +993,7 @@ def selftest(_args=None):
     pushes = ("push1", "push2", "push3", "push4")
     acts = ("act1", "act2", "act3", "act4")
     f32off = sorted(v[0] for v in sd.values() if v[1] == "f32")
-    if (f32off == [16, 28, 80] and sd.get("headset") == (92, "u8")
+    if (f32off == [80] and sd.get("headset") == (80, "f32")
             and "headset" in ABSOLUTE_DIALS
             and all(sb.get(p) == (14, i) for i, p in enumerate(pushes))
             and all(sb.get(a) == (13, i) for i, a in enumerate(acts))):

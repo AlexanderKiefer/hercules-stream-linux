@@ -54,6 +54,7 @@ Audio safety: metering is parec on .monitor sources (read-only); volume/mute cha
 ONLY on user input events, and never above 100%.
 """
 import os
+import features
 import queue as _queue
 import struct
 import subprocess
