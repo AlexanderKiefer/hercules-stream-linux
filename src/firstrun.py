@@ -249,10 +249,16 @@ def _check_tools():
     sys.exit("missing host tools: %s — %s" % (", ".join(missing), manual))
 
 
-def _check_config(cfgpath):
+def _check_config(cfgpath, desc=None):
     if os.path.exists(cfgpath):
         return
-    example = os.path.join(ROOT, "config.example.toml")
+    # A detected Stream 200 XLR gets its own defaults; other/no device keeps Stream 100.
+    template = ("config.stream200-xlr.example.toml"
+                if desc is not None and desc.kind == "stream200"
+                else "config.example.toml")
+    example = os.path.join(ROOT, template)
+    if not os.path.isfile(example):
+        sys.exit("missing bundled config template: %s" % example)
     # Non-interactive runs self-heal silently: a default config is harmless and the
     # alternative (exit) would make a fresh login-autostart install fail forever.
     if _backend() != "none":
@@ -313,8 +319,11 @@ def preflight(cfgpath):
     on an unresolved tools/config/permission problem. The caller dispatches on `desc.kind` and
     treats None as 'no device yet'."""
     _check_tools()
-    _check_config(cfgpath)
-    return _check_device()
+    # Detect first, so a fresh installation gets the correct device-specific template.
+    # Existing configs are never replaced. Device access checks remain unchanged.
+    desc = _check_device()
+    _check_config(cfgpath, desc)
+    return desc
 
 
 if __name__ == "__main__":
