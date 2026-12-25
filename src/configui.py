@@ -96,6 +96,10 @@ UI_TIPS = {
 # ---------------------------------------------------------------- small widgets
 
 
+def guide_url():
+    return PROJECT_URL + "/blob/master/docs/" + T("GUIDE.md")
+
+
 class Tooltip:
     """Hover tooltip — pure Tk, no dependency."""
 
@@ -709,6 +713,7 @@ class ConfigUI:
         line(T("Version %s") % VERSION, pady=(0, 10))
         line(T("Linux software for the Hercules Stream 200 XLR. Unofficial project, not affiliated "
                "with Hercules or Guillemot."), pady=(0, 10))
+        link(T("Quick guide"), guide_url())
         link(T("Project page on GitHub"), PROJECT_URL)
         link(T("Report a problem"), PROJECT_URL + "/issues")
         line(T("Based on hercules-stream-linux by cont1nuity, made for the Hercules Stream 100."),

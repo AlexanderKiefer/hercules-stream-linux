@@ -268,10 +268,14 @@ def write_check_updates(cfgpath, value):
         pass
 
 
-def _ver_tuple(s):
-    """'v1.2.0' / '1.2.0' -> (1, 2, 0); None for non-release strings like 'dev' (never nagged)."""
-    m = re.match(r"v?(\d+(?:\.\d+)*)", s or "")
-    return tuple(int(x) for x in m.group(1).split(".")) if m else None
+def _ver_key(s):
+    """Sortable: 1.3.0-beta.2 < 1.3.0-beta.3 < 1.3.0 < 1.3.1. None for strings like 'dev', which
+    never get an update offered."""
+    m = re.match(r"v?(\d+(?:\.\d+)*)(?:-[A-Za-z]+\.?(\d*))?", s or "")
+    if not m:
+        return None
+    beta = m.group(2)
+    return tuple(int(x) for x in m.group(1).split(".")), beta is None, int(beta or 0)
 
 
 def latest_release_version():
@@ -280,7 +284,7 @@ def latest_release_version():
     req = urllib.request.Request(RELEASES_URL, method="HEAD", headers={"User-Agent": APP_ID})
     with urllib.request.urlopen(req, timeout=6) as resp:
         final = resp.geturl()
-    m = re.search(r"/tag/(v?[0-9][0-9.]*)", final)
+    m = re.search(r"/tag/(v?[0-9][0-9A-Za-z.-]*)", final)
     return m.group(1) if m else None
 
 
@@ -328,10 +332,11 @@ def notify(summary, body):
 
 def _selftest():
     """Offline checks for the version compare + the one-key config writer (no network/Tk/dbus)."""
-    assert _ver_tuple("v1.2.0") == (1, 2, 0)
-    assert _ver_tuple("1.10.3") == (1, 10, 3)
-    assert _ver_tuple("dev") is None
-    assert _ver_tuple("1.2.0") < _ver_tuple("1.2.1")
+    assert _ver_key("v1.2.0") == _ver_key("1.2.0")
+    assert _ver_key("dev") is None
+    order = [_ver_key(v) for v in ("1.2.5", "1.3.0-beta.2", "1.3.0-beta.3", "1.3.0-beta.10", "v1.3.0",
+                                   "1.3.1", "1.10.0")]
+    assert order == sorted(set(order))
     p = tempfile.mktemp(suffix=".toml")
     with open(p, "w") as f:
         f.write("[ui]\nbrightness = 80  # keep me\ncheck_updates = true\n")
@@ -827,7 +832,7 @@ async def _check_for_update(menu):
             pass
         try:
             latest = await asyncio.to_thread(latest_release_version)
-            cur, new = _ver_tuple(VERSION), _ver_tuple(latest)
+            cur, new = _ver_key(VERSION), _ver_key(latest)
             if new and cur and new > cur:
                 menu.set_update_available(latest)
                 if latest != notified:          # first sighting of this release (or an even newer one)

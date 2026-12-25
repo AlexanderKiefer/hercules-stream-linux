@@ -10,6 +10,7 @@ profiles/
 active_profile
 /language
 /live.toml*
+/welcome_seen
 logs/
 src/build_overrides.toml
 

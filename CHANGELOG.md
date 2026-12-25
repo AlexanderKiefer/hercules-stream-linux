@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Profiles** in the editor. "Default" always exists and can be reset to the original settings; other
   profiles start as a copy.
 - **Language:** English (default) or German for the editor, tray menu and terminal, chosen in the editor.
+- **Quick guide** in English and German, linked in the README and on the About page.
+- A window at the start tells which output and input to select and opens the quick guide. It comes until you
+  tick "Do not show this again".
 - **About** page with version, links and licences; the editor window has the program icon.
 - An icon that cannot be read, or a missing `rsvg-convert`, leaves only that icon empty. A broken
   background picture gives a plain background.
@@ -53,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default output is never changed.
 
 ### Fixed
+- The update check offers the finished version to users of a beta (1.3.0-beta.3 -> 1.3.0).
 - The config editor no longer drops `[stream200] routes` when saving.
 - Turning or pushing knob 1 no longer mutes the microphone for other apps; it only sets the
   device's own monitoring.

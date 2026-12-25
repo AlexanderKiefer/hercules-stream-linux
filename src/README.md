@@ -14,6 +14,7 @@ and runtime: [../docs/RUNTIME.md](../docs/RUNTIME.md).
 | `sm200.py` | Splits display data into USB frames. |
 | `render.py` | Icons and labels as pixels, colour names (display and editor). |
 | `configui.py` | Config editor (Tkinter). |
+| `welcome.py` | Window at the start: sound devices to select, link to the quick guide (Tkinter). |
 | `tray.py` | Tray icon, autostart, updates (separate process). |
 | `firstrun.py` | Checks at start: tools, udev rule, config. |
 | `features.py` | Settings baked into a build. |

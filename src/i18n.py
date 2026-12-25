@@ -161,6 +161,7 @@ DE = {
     "Hercules or Guillemot.":
         "Linux-Software für das Hercules Stream 200 XLR. Inoffizielles Projekt, keine Verbindung "
         "zu Hercules oder Guillemot.",
+    "Quick guide": "Kurzanleitung", "GUIDE.md": "ANLEITUNG.md",
     "Project page on GitHub": "Projektseite auf GitHub", "Report a problem": "Problem melden",
     "Based on hercules-stream-linux by cont1nuity, made for the Hercules Stream 100.":
         "Basiert auf hercules-stream-linux von cont1nuity für das Hercules Stream 100.",
@@ -170,6 +171,18 @@ DE = {
         "Freie Software unter der GNU General Public License, Version 3 oder neuer. Schrift: Noto "
         "Sans (SIL Open Font License 1.1).",
     # first start
+    "Sound settings": "Toneinstellungen", "Your Hercules is ready": "Dein Hercules ist bereit",
+    "Please select these two devices in the sound settings of Linux:":
+        "Bitte wähle in den Toneinstellungen von Linux diese beiden Geräte:",
+    "Output": "Ausgabe", "Input": "Eingabe", "selected": "gewählt", "please select": "bitte wählen",
+    "In Discord, select %s as microphone too.": "Wähle auch in Discord %s als Mikrofon.",
+    "The input \"Multichannel\" is not only your microphone: it also carries games and system sound.":
+        "Die Eingabe „Multichannel“ (Mehrkanal) ist nicht nur dein Mikrofon: Darin stecken auch Spiele "
+        "und Systemton.",
+    "This program does not change these settings itself.":
+        "Dieses Programm ändert diese Einstellungen nicht selbst.",
+    "Do not show this again": "Beim nächsten Start nicht mehr anzeigen",
+    "Open the quick guide": "Kurzanleitung öffnen",
     "Missing audio tools": "Audio-Werkzeuge fehlen", "Setup error": "Fehler bei der Einrichtung",
     "Authorization": "Berechtigung", "Create config?": "Einstellungen anlegen?",
     "Device permissions": "Zugriff auf das Gerät", "No device access": "Kein Zugriff auf das Gerät",

@@ -1314,8 +1314,14 @@ def _session(cfg, tr, dbg, panel=None, live=None):
     pid = tr.pid
     import xlr_source as _xlr_source
     _xlr_source.wait_ready()
-    _xlr_source.ensure_xlr_pure()
+    _mic = _xlr_source.ensure_xlr_pure()
     _sinks = _xlr_source.ensure_sinks()
+    if _mic and hw_sink("system") in _sinks:
+        try:
+            import firstrun
+            dbg.log("WELCOME %s", firstrun.welcome())
+        except Exception as e:                  # only a hint
+            dbg.log("WELCOME failed: %r", e)
     worker = audio.AudioWorker(verbose, dbg)
     worker.start()                              # meter_factory stays None: the device meters itself
     dmn = _Daemon(cfg, worker, verbose)

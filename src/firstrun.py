@@ -348,6 +348,57 @@ def _check_device():
         # rule is in place now but the ACL didn't take → loop falls into the replug branch
 
 
+WANT = ("Hercules_System", "Hercules_XLR_Pure")      # output and input to select in Linux
+
+
+def selected_devices():
+    """(output, input) that are the default in Linux now; "" if unknown."""
+    import audio
+    try:
+        return tuple(audio._pactl("get-default-" + k).strip() for k in ("sink", "source"))
+    except OSError:
+        return "", ""
+
+
+def _welcome_marker():
+    import paths
+    return os.path.join(os.path.dirname(paths.default_config()), "welcome_seen")
+
+
+def welcome_seen():
+    try:
+        with open(_welcome_marker(), "w"):
+            pass
+    except OSError:
+        pass
+
+
+def welcome():
+    """Called when the outputs exist. Shows the window of welcome.py once per program start until
+    the user switches it off there. Without Tk a plain message appears one single time instead.
+    Never blocks and changes no sound setting. Returns "window", "message" or None."""
+    import importlib.util
+    from paths import LOGS, SRC
+    if os.environ.get("HERCULES_WELCOME") or os.path.exists(_welcome_marker()):
+        return None
+    os.environ["HERCULES_WELCOME"] = "1"             # not again after a replug or a restart in place
+    graphic = _backend() in ("kdialog", "zenity") or os.environ.get("DISPLAY")
+    if graphic and all(importlib.util.find_spec(m) for m in ("tkinter", "PIL")):
+        os.makedirs(LOGS, exist_ok=True)
+        with open(os.path.join(LOGS, "welcome.err"), "wb") as err:
+            subprocess.Popen([sys.executable, os.path.join(SRC, "welcome.py")],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err)
+        return "window"
+    text = T("Please select these two devices in the sound settings of Linux:") + "\n%s\n%s" % WANT
+    if graphic:
+        import threading
+        threading.Thread(target=_info, args=(T("Sound settings"), text), daemon=True).start()
+    else:
+        _info(T("Sound settings"), text)
+    welcome_seen()
+    return "message"
+
+
 def preflight(cfgpath):
     """All startup checks. Returns the accessible device descriptor (devices.Device), or None
     when no device is attached (the daemon idles in the tray until one is hotplugged); sys.exits

@@ -6,6 +6,8 @@ affiliated with Hercules or Guillemot.
 The Stream 200 XLR mixes its audio itself. This software gives it the configuration it needs,
 creates one PipeWire output per mixer track and moves your programs to the right one.
 
+**How to use it:** [Quick guide](docs/GUIDE.md) · [Kurzanleitung (Deutsch)](docs/ANLEITUNG.md)
+
 ## What works
 
 | Knob (default) | Controls |
@@ -55,7 +57,8 @@ Python 3.9+, `libusb-1.0`, PipeWire with `pactl`/`parec`, and `rsvg-convert` for
 ### Sound settings
 
 1. Select **Hercules_System** as output device.
-2. Select **Hercules_XLR_Pure** as microphone in Discord.
+2. Select **Hercules_XLR_Pure** as input device and as microphone in Discord. The *Multichannel* input
+   that Linux may choose by itself carries the stream mix, not only the microphone.
 
 If neither appears, select the *Multichannel* or *Pro Audio* profile for the Hercules in the sound
 settings and restart the program.
