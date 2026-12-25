@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - After plugging in, the software waits until the device has started (8 s) before it draws the display;
   before, the factory picture could stay.
 - **Changes in the editor appear on the device at once.** Save keeps them; "Apply & Restart" is gone.
+- The display shows a track muted by pressing its knob: on the bars of the mix it is muted in.
 - Bars have a green background by default.
 - The editor explains which size and format a background picture should have.
 - **Editor:** the preview is smooth and shows the bars like the device does. Settings without any

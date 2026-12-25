@@ -13,10 +13,6 @@ LED_SPEAKER = 1 << 16                    # LED bits 0-3 = the four action button
 OFF = 100
 
 
-def track_bits(track):
-    return 0x0101 << track
-
-
 def device_mask(frame):
     """Mute switches the device reports."""
     return struct.unpack_from("<H", frame, OFF)[0]
@@ -64,9 +60,9 @@ class Mutes:
             self.set(ALL, True)
 
     def lane(self, track):
-        """Track muted in both mixes?"""
-        b = track_bits(track)
-        return self.mask & b == b
+        """Where the track is muted: 0 nowhere, 1 creator mix, 2 audience mix, 3 both. Pressing a
+        knob mutes its track in the selected mix only; the device does that by itself."""
+        return (self.mask >> track & 1) | (self.mask >> (8 + track) & 1) << 1
 
     def light(self, mask, idle, muted):
         want = (idle & mask, muted & mask)
@@ -97,6 +93,8 @@ def selftest():
     ok = ok and led_frame(LED_SPEAKER, LED_SPEAKER, 0).hex() == (
         "2000000001060000" "0000000001000000" "0000010000000100" "0000000000000000")
     m.queue.clear()
+    m.mask = 0x2030
+    ok = ok and [m.lane(t) for t in (3, 4, 5)] == [0, 1, 3]
     m.mask = ALL
     m.toggle_all()                       # microphone stays muted
     ok = ok and len(m.queue) == 14

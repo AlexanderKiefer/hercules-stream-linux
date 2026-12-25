@@ -218,7 +218,7 @@ DE = {
     "Knob             Volume                    Level":
         "Regler           Lautstärke                Pegel",
     " %d   (not used)": " %d   (nicht belegt)",
-    "hear  %3d%%  stream %3d%%": "hören %3d%%  Stream %3d%%",
+    "hear  %4s  stream %4s": "hören %4s  Stream %4s", "off": "aus",
     "unknown track": "unbekannte Spur", "MUTED": "STUMM", "not running": "läuft gerade nicht",
     "Buttons: ": "Tasten: ", "Last input: ": "Letzte Eingabe: ", "no input yet": "noch keine Eingabe",
     "Knob %s turned (%+d)": "Regler %s gedreht (%+d)", "Knob %s pressed": "Regler %s gedrückt",

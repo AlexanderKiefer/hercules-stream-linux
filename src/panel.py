@@ -213,14 +213,16 @@ class Panel:
         return seq
 
     def mark(self, tr, page, old, new, seq):
-        """Redraw icon, label and bars of the knobs whose mute state differs between `old` and `new`."""
+        """Redraw what differs between `old` and `new`. Per knob: 0 = not muted, 1 = creator mix,
+        2 = audience mix, 3 = both. Each mix has its own bars; icon and label are dimmed for both."""
         if page >= len(self.pages):
             return seq
         _all, bars, knobs = self.pages[page]
-        ch = [i for i in range(N) if bool(old[i]) != bool(new[i])]
-        el = [e for i in ch for e in knobs[i][bool(new[i])]]
-        fr = [b[bool(new[i])] for i in ch for b in bars[2 * i:2 * i + 2]]
-        self.log("PANEL muted %s", [i + 1 for i, n in enumerate(new) if n])
+        el = [e for i in range(N) if (old[i] == 3) != (new[i] == 3) for e in knobs[i][new[i] == 3]]
+        fr = [bars[2 * i + m][new[i] >> m & 1] for i in range(N) for m in (0, 1)
+              if (old[i] ^ new[i]) >> m & 1]
+        self.log("PANEL muted %s", ["%d%s" % (i + 1, ("", " creator", " audience", "")[n])
+                                    for i, n in enumerate(new) if n])
         return self._guard("mark", lambda t, s: self._bars(t, fr, self._elements(t, el, s)),
                            tr, seq)
 
@@ -283,10 +285,14 @@ def selftest(cfg):
     ok = ok and broken.getpixel((0, 0)) == render.parse_rgb(BACKGROUND)
     ok = ok and all(len(e) in sm200.ELEM_SIZES for pg in p.pages for e, _ in pg[0])
     n = len(t.out)
-    p.mark(t, 0, (False,) * N, (True, False, False, False), seq)
+    p.mark(t, 0, (0,) * N, (3, 0, 0, 0), seq)
     ok = ok and [(f[5], f[12], f[16]) for f in t.out[n:]] == [
         (7, 10, 0), (7, 10, 0), (7, 6, 0), (5, 12, 0), (5, 12, 0)]
     ok = ok and all(f[44:48] == f[48:52] == f[52:56] for f in t.out[n + 3:])
+    n = len(t.out)
+    p.mark(t, 0, (0, 0, 0, 1), (0, 0, 0, 2), seq)                        # one mix each: bars only
+    ok = ok and [(f[5], f[16], f[40], f[44:48] == f[48:52]) for f in t.out[n:]] == [
+        (5, 3, CREATOR, False), (5, 3, AUDIENCE, True)]
     ok = ok and level_frame(2, 76).hex() == (
         "480000000105000000000000" "20000000" "02000000" + "00" * 20 + "01000000" + "00" * 16
         + "4c0000004c000000" + "00" * 4)

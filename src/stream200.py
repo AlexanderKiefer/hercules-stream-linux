@@ -73,8 +73,8 @@ SEQ_OFF = 6                      # rolling seq in both command and telemetry fra
 # (recovered 2026-06-19 from the full pcap's labeled press order; tools dev/pcap/xlr_button_edges.py
 # + xlr_byte_changes.py, ~1 s over the 955 MB capture):
 #   * byte-14 bits 0..3 = the 4 dial-PUSH mutes (1st press group, t=16.7/17.9/19.2/21.2 s) —
-#     bits CONFIRMED vs UAC2 MUTE CN 7/5/3/9; wired left-to-right (push1=b14.0 .. push4=b14.3) to
-#     match act1..4 (per-lane CN = 7/5/3/9 in that press order; exact lane<->CN pairing still LIKELY).
+#     bits CONFIRMED vs UAC2 MUTE CN 7/5/3/9; wired left-to-right (push1=b14.0 .. push4=b14.3).
+#     push3 and push4 seen on SteamOS 2026-12-25: the device mutes the track in the selected mix.
 #   * byte-13 bits 0..3 = the 4 ACTION buttons under the dials (2nd press group,
 #     t=32.7/33.9/35.3/37.1 s; tester pressed them left-to-right -> act1=b13.0 .. act4=b13.3).
 #   * byte-12 bits 0..3 = the 4 MAIN DIALS turning (t=48.9..56.0 s; "Drehknöpfe v.l.n.r.") —
@@ -776,9 +776,11 @@ class _StatusAnzeige(_th.Thread):
                 elif is_hw(m):
                     t = hw_track(m)
                     lv = d.levels
-                    txt = (T("hear  %3d%%  stream %3d%%") % (lv[0][HW_TRACKS[t]], lv[1][HW_TRACKS[t]])
+                    aus = d.mutes.lane(HW_TRACKS[t]) if t and d.mutes else 0
+                    txt = (T("hear  %4s  stream %4s") % tuple(
+                        T("off") if aus >> m & 1 else "%d%%" % lv[m][HW_TRACKS[t]] for m in (0, 1))
                            if t and lv else "-")
-                    stumm = stumm or bool(t and d.mutes and d.mutes.lane(HW_TRACKS[t]))
+                    stumm = stumm or aus == 3
                     z.append(" %d %-13s %-24s  %s" % (
                         i + 1, name, txt,
                         T("unknown track") if not t else T("MUTED") if stumm else peg))
@@ -1341,7 +1343,7 @@ def _session(cfg, tr, dbg, panel=None, live=None):
     _zuordner.start()
     tracks = None                               # device tracks currently on the 4 knobs
     shown = None                                # page currently on the display
-    muted = OPEN_LANES = (False,) * N_LANES     # knobs currently drawn as muted
+    muted = OPEN_LANES = (0,) * N_LANES         # drawn as muted, per knob as in Mutes.lane
     import mutes as _mutes
     dmn.mutes = _mutes.Mutes(dbg.log)
     _stumm = _StummWaechter(dmn, dbg)
@@ -1391,7 +1393,7 @@ def _session(cfg, tr, dbg, panel=None, live=None):
                 dmn.mutes.follow_mic(_stumm.mikro)
             st = _stumm.stand
             if st and st[0] == shown:
-                now_muted = tuple(m or (t < TRACK_HOST and dmn.mutes.lane(t))
+                now_muted = tuple(3 if m else dmn.mutes.lane(t) if t < TRACK_HOST else 0
                                   for m, t in zip(st[1], tracks))
                 if panel and now_muted != muted:
                     seq = panel.mark(tr, shown, muted, now_muted, seq)

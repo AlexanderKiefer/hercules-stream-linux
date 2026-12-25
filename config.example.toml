@@ -26,7 +26,7 @@ verbose         = false  # log each action
 #                   "mic:<needle>" = a capture source matched by name/description
 #                   (find names with `pactl list sources short`).
 #   encoder turn  -> volume +/- on its lane
-#   encoder push  -> mute toggle on its lane
+#   encoder push  -> mute toggle on its lane (hw: lanes: only in the selected mix, creator or audience)
 #
 # Action buttons (4) per page. Action string = scheme:arg
 #   mute:<match>   toggle mute of a sink-input (or "default")

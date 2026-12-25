@@ -13,7 +13,8 @@ What was verified on hardware (SteamOS). Update it after every device test.
 | Unplug and replug while running, tray process | verified 2026-12-25 (the device forgets its levels without power) |
 | Start without device | not verified |
 | Mute by action button: microphone, system | verified 2026-12-25 |
-| Mute by knob push | not verified |
+| Mute by knob push, inside the device, selected mix only | verified 2026-12-25 (knobs 3 and 4, creator) |
+| Display and terminal show a mute per mix | implemented, not verified |
 | Line in, music and aux as knob lanes | not verified |
 | Creator / audience button in the telemetry | verified 2026-12-25 |
 | Page and speaker button, button LEDs, microphone mute inside the device | verified 2026-12-25 |
@@ -24,5 +25,4 @@ What was verified on hardware (SteamOS). Update it after every device test.
 | Display: muted knob turns grey | verified 2026-12-25 |
 | Editor: profiles, reset, language, About, restart in the same process | verified on SteamOS |
 | Editor: changes appear on the device at once | verified 2026-12-25, background picture included |
-| Pressing a knob (byte 14) | never seen, neither in the Windows capture nor on SteamOS |
 | Other distributions | not verified |

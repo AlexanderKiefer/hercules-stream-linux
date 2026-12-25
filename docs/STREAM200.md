@@ -39,7 +39,9 @@ was seen falling back to the default output. Moving a stream twice within ~0.1 s
 - byte 97 bit 0 = selected mix: 1 creator, 0 audience
 - bytes 100–101 = active mute switches (see below)
 
-Creator/audience and link work inside the device without any command from the host.
+Creator/audience, link and the knob push work inside the device without any command from the host. A
+knob push mutes its track in the selected mix only (seen: knob 4 = Game set 0x0010, knob 3 = Chat 0x0020,
+creator selected). The display shows that on the bars of this mix.
 
 ## Mutes and LEDs (`src/mutes.py`)
 
