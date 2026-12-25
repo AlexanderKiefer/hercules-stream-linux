@@ -9,6 +9,7 @@ config.toml.*
 profiles/
 active_profile
 /language
+/live.toml*
 logs/
 src/build_overrides.toml
 

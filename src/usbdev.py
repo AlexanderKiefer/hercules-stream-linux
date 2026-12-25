@@ -20,3 +20,13 @@ def find(**kwargs):
         if backend is not None:
             kwargs["backend"] = backend
     return usb.core.find(**kwargs)
+
+
+def connected_seconds(dev, root="/sys/bus/usb/devices"):
+    """How long the kernel has seen this device since it was plugged in, None if unknown."""
+    try:
+        name = "%d-%s" % (dev.bus, ".".join(str(p) for p in dev.port_numbers))
+        with open(os.path.join(root, name, "power", "connected_duration")) as f:
+            return int(f.read()) / 1000.0
+    except (AttributeError, TypeError, OSError, ValueError):
+        return None

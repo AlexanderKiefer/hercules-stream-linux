@@ -33,6 +33,12 @@ if PACKAGED:
     LOGS = XDG_STATE
 
 
+def live_config():
+    """Unsaved changes of the editor on their way to the running daemon (daemonctl.apply_live). In
+    the user's own config folder, never in a shared one: a configuration can contain commands."""
+    return os.path.join(os.path.dirname(default_config()), "live.toml")
+
+
 def config_path():
     """Config of the active profile (profiles.py)."""
     import profiles

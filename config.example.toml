@@ -42,7 +42,7 @@ background     = "#101018"  # display background: a color or the path of a pictu
 check_updates  = false   # AppImage only: on startup check GitHub for a newer release and notify
                         # (the tray's "Check for updates automatically" toggles this too)
 vu_cap_color   = "#ffffff"  # marker on the level bars
-vu_bg_color    = "#202020"  # level bars: background
+vu_bg_color    = "#20a820"  # level bars: background
 tray           = true   # system-tray icon: config quick-open, start-at-login toggle, quit
                         # (needs python dbus-next — bundled in the AppImage; repo runs:
                         # pacman -S python-dbus-next / pip install dbus-next)

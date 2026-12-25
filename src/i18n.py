@@ -52,19 +52,11 @@ DE = {
     "New profile": "Neues Profil", "Delete profile": "Profil löschen",
     "Name (starts as a copy of what you see now):": "Name (beginnt als Kopie der jetzigen Ansicht):",
     "Save the changes to '%s' first?": "Änderungen an '%s' vorher speichern?",
-    "Profile '%s' — press Apply & Restart to use it.":
-        "Profil '%s' – zum Benutzen „Übernehmen & neu laden“ drücken.",
-    "Profile '%s' created — press Apply & Restart to use it.":
-        "Profil '%s' angelegt – zum Benutzen „Übernehmen & neu laden“ drücken.",
     "Delete profile '%s'?": "Profil '%s' löschen?",
-    "Profile '%s' deleted. Default is shown — press Apply & Restart to use it.":
-        "Profil '%s' gelöscht. Default wird angezeigt – zum Benutzen „Übernehmen & neu laden“ drücken.",
     "Replace the Default profile with the original settings?\n\n"
     "Your current version is kept as config.toml.bak.":
         "Das Profil Default durch die ursprünglichen Einstellungen ersetzen?\n\n"
         "Deine jetzige Version bleibt als config.toml.bak erhalten.",
-    "Default profile reset — press Apply & Restart to use it.":
-        "Profil Default zurückgesetzt – zum Benutzen „Übernehmen & neu laden“ drücken.",
     "Cannot load '%s': %s": "'%s' lässt sich nicht laden: %s",
     "Config: %s": "Datei: %s",
     "+  Add page": "+  Seite hinzufügen", "–  Delete page": "–  Seite löschen",
@@ -100,6 +92,7 @@ DE = {
         "Links: was die Taste macht, rechts: womit. mute schaltet stumm (Ziel = Quelle), cmd führt "
         "einen Befehl aus, page wechselt die Seite (next/prev/Nummer). none oder leer = nichts.",
     "Choose a custom icon image": "Eigenes Symbol wählen", "Pick a colour": "Farbe wählen",
+    "Picture…": "Bild…", "Choose a background picture": "Hintergrundbild wählen",
     "Display": "Anzeige", "Colours": "Farben",
     "Check for updates on startup": "Beim Start nach Updates suchen",
     "Background": "Hintergrund", "Bar background": "Balken-Hintergrund",
@@ -109,6 +102,14 @@ DE = {
         "Nur AppImage: beim Start auf GitHub nach einer neuen Version sehen und Bescheid geben "
         "(auch im Tray-Menü schaltbar).",
     "A colour, or the path of a picture (480x272).": "Eine Farbe oder der Pfad eines Bildes (480x272).",
+    "Background picture: 480 x 272 pixels fits exactly. Other sizes are scaled to fill the display "
+    "and cut at the edges. PNG, JPG, WebP, BMP or GIF (no animation). It is shown with 256 colours, "
+    "so soft gradients can show steps. Dark, calm pictures keep names and icons readable; the "
+    "buttons cover the bottom.":
+        "Hintergrundbild: 480 x 272 Pixel passen genau. Andere Größen füllen die Anzeige und werden "
+        "am Rand beschnitten. PNG, JPG, WebP, BMP oder GIF (ohne Animation). Angezeigt werden 256 "
+        "Farben, weiche Verläufe können daher Stufen zeigen. Auf dunklen, ruhigen Bildern bleiben "
+        "Namen und Symbole gut lesbar, unten liegen die Tasten darüber.",
     "Colour of the marker on the bar.": "Farbe der Markierung am Balken.",
     "Colour of the bar behind the current level.": "Farbe des Balkens hinter dem Pegel.",
     "Brightness is set with the button on the back of the device.":
@@ -131,6 +132,9 @@ DE = {
     "headphone dial drives its lane's volume.":
         "Aktion = was ein Druck auslöst (stumm schalten / Befehl / Seite wechseln / nichts). Der "
         "Kopfhörerregler stellt die Lautstärke seiner Quelle.",
+    "● Hercules connected": "● Hercules verbunden",
+    "● Hercules not connected": "● Hercules nicht angeschlossen",
+    "● Software is not running": "● Software läuft nicht",
     "Live panel preview": "Vorschau der Anzeige",
     "Left pair: what you hear (Creator). Right pair: what your stream hears (Audience). A program "
     "has one pair. The white line beside a pair is its volume. The levels shown here are examples.":
@@ -138,22 +142,20 @@ DE = {
         "Programm hat nur ein Paar. Die weiße Linie daneben ist die Lautstärke. Die Pegel hier "
         "sind Beispiele.",
     "preview error: %s": "Fehler in der Vorschau: %s",
-    "Revert": "Verwerfen", "Close": "Schließen", "Apply & Restart": "Übernehmen & neu laden",
-    "Apply (save)": "Speichern",
+    "Revert": "Verwerfen", "Close": "Schließen",
+    "Save": "Speichern",
+    "Shown on the device. Save to keep it.": "Am Gerät sichtbar. Zum Behalten speichern.",
+    "Saved %s.": "%s gespeichert.",
+    "Saved %s. It takes effect with the next start.": "%s gespeichert. Gilt ab dem nächsten Start.",
+    "Profile '%s' is in use now.": "Profil '%s' wird jetzt benutzt.",
+    "Profile '%s' created, it is in use now.": "Profil '%s' angelegt, es wird jetzt benutzt.",
+    "Profile '%s' deleted. Default is in use now.":
+        "Profil '%s' gelöscht. Jetzt wird Default benutzt.",
+    "Default profile reset.": "Profil Default zurückgesetzt.",
     "Discard edits and reload from disk?": "Änderungen verwerfen und Datei neu laden?",
     "Reverted to on-disk config.": "Gespeicherter Stand geladen.",
     "Save failed": "Speichern fehlgeschlagen",
-    "Saved %s. It takes effect with the next start (or Apply & Restart).":
-        "%s gespeichert. Gilt ab dem nächsten Start (oder „Übernehmen & neu laden“).",
-    "Saved. Loading profile '%s' — the display goes dark for a moment.":
-        "Gespeichert. Profil '%s' wird geladen – die Anzeige wird kurz dunkel.",
-    "Saved. Loading the settings — the display goes dark for a moment.":
-        "Gespeichert. Einstellungen werden geladen – die Anzeige wird kurz dunkel.",
-    "Saved, but found no running daemon to restart — start it to apply.":
-        "Gespeichert, aber die Software läuft nicht – zum Benutzen starten.",
     "Language": "Sprache",
-    "Tray menu and terminal follow after Apply & Restart.":
-        "Tray-Menü und Terminal folgen nach „Übernehmen & neu laden“.",
     "About": "Über", "Version %s": "Version %s",
     "Linux software for the Hercules Stream 200 XLR. Unofficial project, not affiliated with "
     "Hercules or Guillemot.":
@@ -195,6 +197,8 @@ DE = {
         "Die udev-Regel ist installiert, aber %s ist noch nicht erreichbar.\nBitte aus- und wieder "
         "einstecken, dann Ja wählen.",
     # tray
+    "Hercules connected": "Hercules verbunden",
+    "Hercules not connected": "Hercules nicht angeschlossen",
     "%s — version %s": "%s – Version %s", "Configure…": "Einstellungen…",
     "Edit config file: %s": "Datei bearbeiten: %s", "Start at login": "Beim Anmelden starten",
     "Check for updates automatically": "Automatisch nach Updates suchen",
@@ -227,6 +231,8 @@ DE = {
         "Display abgeschaltet: %s (Ton und Regler laufen weiter)",
     "Hercules Stream 200 XLR not connected. Waiting for it ...":
         "Hercules Stream 200 XLR nicht angeschlossen. Warte auf das Einstecken ...",
+    "Hercules found. It is still starting, a few seconds ...":
+        "Hercules gefunden. Es startet noch, einen Moment ...",
     "Device not ready yet: %s": "Gerät noch nicht bereit: %s",
     "\nConnection to the Hercules lost (%s).": "\nVerbindung zum Hercules verloren (%s).",
     "\nLoading the new settings ...": "\nNeue Einstellungen werden geladen ...",

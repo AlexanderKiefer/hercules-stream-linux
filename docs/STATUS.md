@@ -9,6 +9,7 @@ What was verified on hardware (SteamOS). Update it after every device test.
 | `Hercules_XLR_Pure` in Discord, independent of knob 1 | verified 2026-12-25 |
 | Automatic routing of Discord and games | verified 2026-12-25 |
 | Restart keeps levels and an edited config | verified 2026-12-25 |
+| Display after plugging in while running (waits 8 s) | verified 2026-12-25 |
 | Unplug and replug while running, tray process | verified 2026-12-25 (the device forgets its levels without power) |
 | Start without device | not verified |
 | Mute by action button: microphone, system | verified 2026-12-25 |
@@ -21,5 +22,7 @@ What was verified on hardware (SteamOS). Update it after every device test.
 | Display: picture as background, order of the two bar colours | not verified |
 | Display: icons, labels and level bars of programs (page 2) | verified 2026-12-25 |
 | Display: muted knob turns grey | verified 2026-12-25 |
-| Editor: profiles, reset, language, About, Apply & Restart in the same process | verified on SteamOS |
+| Editor: profiles, reset, language, About, restart in the same process | verified on SteamOS |
+| Editor: changes appear on the device at once | verified 2026-12-25, background picture included |
+| Pressing a knob (byte 14) | never seen, neither in the Windows capture nor on SteamOS |
 | Other distributions | not verified |

@@ -508,14 +508,21 @@ class _Daemon:
     All pactl work is offloaded to the AudioWorker so the poll loop never blocks."""
 
     def __init__(self, cfg, worker, verbose):
-        self.pages = cfg.get("pages", []) or []
-        self.step = int(cfg.get("settings", {}).get("volume_step", 1))
-        self.cm = ControlMap.from_config(cfg)
         self.worker = worker
         self.verbose = verbose
-        self.page = 0
+        self.pages = []
+        self.configure(cfg)
         self.mutes = None                   # mutes.Mutes of this session
         self.levels = None                  # (creator, audience) percent, from the telemetry
+
+    def configure(self, cfg, page=0):
+        """Use this configuration from now on. Other threads read page and pages at any time, so
+        the page number is valid at every step."""
+        self.page = 0
+        self.pages = cfg.get("pages", []) or []
+        self.page = page if 0 <= page < len(self.pages) else 0
+        self.step = int(cfg.get("settings", {}).get("volume_step", 1))
+        self.cm = ControlMap.from_config(cfg)
 
     def _lanes(self):
         if not self.pages:
@@ -934,13 +941,17 @@ class _Zuordner(_th.Thread):
 
     def __init__(self, routes, sinks, dbg):
         super().__init__(daemon=True)
-        self.routes = [(hw_sink(t), m) for t, m in routes.items() if m and hw_sink(t) in sinks]
+        self.sinks = sinks
+        self.setzen(routes)
         self.dbg = dbg
         self.fertig = set()
         self.halten = {}                    # stream index -> [sink, watch until, label, next check]
         self.neu = _th.Event()
         self.ende = _th.Event()
         self.proc = None
+
+    def setzen(self, routes):
+        self.routes = [(hw_sink(t), m) for t, m in routes.items() if m and hw_sink(t) in self.sinks]
 
     def anwenden(self, items=None):
         items = audio.sink_inputs() if items is None else items
@@ -1126,6 +1137,65 @@ def _publish(path, state):
         pass
 
 
+class _Live(_th.Thread):
+    """The configuration in use, and changes to it that the editor sends while we run (SIGUSR2).
+    Reading and drawing happen in this thread, the device loop only picks up the result."""
+
+    def __init__(self, cfg, dbg):
+        super().__init__(daemon=True)
+        self.cfg, self.dbg = cfg, dbg
+        self.panel = self._draw(cfg)
+        self.neu = _th.Event()
+        self.bereit = None
+
+    def _draw(self, cfg):
+        try:                                     # a broken icon or font must not cost the audio
+            import panel as _panel
+            return _panel.Panel(cfg, self.dbg.log)
+        except Exception as e:
+            print(T("The display stays off: %s") % e)
+            self.dbg.log("PANEL unavailable: %r", e)
+            return None
+
+    def run(self):
+        import features
+        from paths import live_config
+        while True:
+            self.neu.wait()
+            self.neu.clear()
+            try:
+                with open(live_config(), "rb") as f:
+                    cfg = features.apply_overrides(audio.toml.load(f))
+                os.unlink(live_config())
+                page = int(cfg.pop("live_page", 0))
+                ControlMap.from_config(cfg)
+                import panel as _panel
+                self.bereit = (cfg, _panel.Panel(cfg, self.dbg.log), page)
+            except Exception as e:               # half-typed values: keep what we have
+                self.dbg.log("LIVE change ignored: %r", e)
+
+    def take(self):
+        """(panel, page) once after each change, else None; `cfg` and `panel` are up to date."""
+        n, self.bereit = self.bereit, None
+        if n is None:
+            return None
+        self.cfg, self.panel, page = n
+        self.dbg.log("LIVE new configuration, page %d", page)
+        return self.panel, page
+
+
+SETTLE_S = 8.0       # after plugging in: the device is still starting and paints over our display
+
+
+def _still_starting(dev, waited_since):
+    """Seconds left until a device that was just plugged in may be configured, else 0."""
+    import usbdev
+    age = usbdev.connected_seconds(dev)
+    if age is None:                              # unknown: count from when we first saw it
+        age = SETTLE_S if waited_since is None else time.monotonic() - waited_since
+    return max(0.0, SETTLE_S - age)
+
+
 class _Reload(KeyboardInterrupt):
     """SIGUSR1 (config editor, tray): stop cleanly, then start again with the current config."""
 
@@ -1149,23 +1219,23 @@ def run_daemon(cfg, cfgpath=None, debug=False, tray=None):
     signal.signal(signal.SIGUSR1, _reload)
 
     dbg = Dbg(debug)
+    live = _Live(cfg, dbg)
+    live.start()
+    signal.signal(signal.SIGUSR2, lambda _s, _f: live.neu.set())
     state = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir(),
                          "hercules-stream.state")
     _publish(state, "idle")
     icon = (tray(cfgpath, dbg, state)
             if tray and (cfg.get("ui") or {}).get("tray", True) else None)
-    try:                                         # a broken icon or font must not cost the audio
-        import panel as _panel
-        panel = _panel.Panel(cfg, dbg.log)
-    except Exception as e:
-        panel = None
-        print(T("The display stays off: %s") % e)
-        dbg.log("PANEL unavailable: %r", e)
     first, told = True, None
+    seen = None                                  # when a device appeared while we were waiting
     try:
         while True:
+            live.take()
             tr = Transport()
-            if tr._open_handle() is None:
+            dev = tr._open_handle()
+            if dev is None:
+                seen = None
                 if told != "wait":
                     print(T("Hercules Stream 200 XLR not connected. Waiting for it ..."))
                     dbg.log("waiting for a device")
@@ -1173,8 +1243,18 @@ def run_daemon(cfg, cfgpath=None, debug=False, tray=None):
                 first = False
                 time.sleep(1.0)
                 continue
+            if seen is None and not first:
+                seen = time.monotonic()
+            left = _still_starting(dev, seen)
+            if left:
+                if told != "start":
+                    print(T("Hercules found. It is still starting, a few seconds ..."))
+                    dbg.log("device found, waiting %.1f s until it has started", left)
+                    told = "start"
+                time.sleep(min(left, 1.0))
+                continue
             try:
-                tr.open(panel)
+                tr.open(live.panel)
             except (SystemExit, RuntimeError, OSError) as e:
                 tr.close()
                 if first:
@@ -1188,7 +1268,7 @@ def run_daemon(cfg, cfgpath=None, debug=False, tray=None):
             first, told = False, None
             _publish(state, "active")
             try:
-                _session(cfg, tr, dbg, panel)
+                _session(live.cfg, tr, dbg, live.panel, live)
             except OSError as e:                 # usb.core.USBError: unplugged or transfer failed
                 print(T("\nConnection to the Hercules lost (%s).") % e)
                 dbg.log("session ended: %r", e)
@@ -1214,7 +1294,7 @@ def run_daemon(cfg, cfgpath=None, debug=False, tray=None):
     return False
 
 
-def _session(cfg, tr, dbg, panel=None):
+def _session(cfg, tr, dbg, panel=None, live=None):
     """One plug-in: poll telemetry -> drive PipeWire until the device goes away (OSError) or the
     user quits (KeyboardInterrupt). The poll loop never blocks on pactl (offloaded to the
     AudioWorker). The display is redrawn on start and page change (a few ms)."""
@@ -1280,6 +1360,20 @@ def _session(cfg, tr, dbg, panel=None):
     n_poll = n_telem = n_ev = 0
     try:
         while True:
+            change = live.take() if live else None
+            if change:                           # the editor changed something
+                old, (panel, page) = panel, change
+                s200 = live.cfg.get("stream200", {}) or {}
+                dmn.configure(live.cfg, page)
+                _zuordner.setzen(dict(ROUTES_DEFAULT, **(s200.get("routes") or {})))
+                period = 1.0 / max(1.0, float(s200.get("poll_hz", 50)))
+                if old is None or old.back != panel.back or not old.ok:
+                    seq = panel.begin(tr, seq)
+                tracks = shown = _stumm.stand = None        # assign and draw the page again
+                if _meter is None:
+                    import panel as _panel
+                    _meter, levels = _LaneMeter(dmn, dbg), _panel.Levels(dbg.log)
+                    _meter.start()
             want = lane_tracks(dmn._lanes())
             if want != tracks:                   # start and every page change
                 seq = tr.assign_tracks(want, seq)
@@ -1293,7 +1387,7 @@ def _session(cfg, tr, dbg, panel=None):
                     _meter.neu.set()
                 shown, muted = dmn.page, OPEN_LANES
                 _stumm.neu.set()
-            if _stumm.mikro is not None:
+            if n_telem and _stumm.mikro is not None:         # needs the device's own mute state
                 dmn.mutes.follow_mic(_stumm.mikro)
             st = _stumm.stand
             if st and st[0] == shown:

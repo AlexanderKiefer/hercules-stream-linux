@@ -32,7 +32,8 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths
 from i18n import T
-from paths import ROOT, XDG_CONFIG, XDG_STATE, LOGS
+import profiles
+from paths import config_path, ROOT, XDG_CONFIG, XDG_STATE, LOGS
 
 APP_ID = "hercules-stream"
 APP_NAME = "Hercules Stream 200 XLR"
@@ -45,6 +46,7 @@ WATCHER = "org.kde.StatusNotifierWatcher"
 # menu item ids
 MI_INFO, MI_CONFIG, MI_EDIT, MI_AUTOSTART, MI_AUTOUPD, MI_SEP, MI_UPDATE, MI_RESTART, MI_QUIT = \
     1, 2, 3, 4, 5, 6, 7, 8, 9
+MI_DEVICE = 10
 
 
 def die_with_parent():
@@ -494,7 +496,7 @@ class Sni(ServiceInterface):
 
     @dbus_property(access=PropertyAccess.READ)
     def ToolTip(self) -> "(sa(iiay)ss)":
-        tip = "No device connected — idle" if self._idle else self._tip
+        tip = T("Hercules not connected") if self._idle else self._tip
         return ["", [], APP_NAME, tip]
 
     @dbus_property(access=PropertyAccess.READ)
@@ -540,12 +542,18 @@ class Menu(ServiceInterface):
     def __init__(self, cfgpath, daemon_pid, quit_ev):
         super().__init__("com.canonical.dbusmenu")
         self.revision = 1
-        self.cfgpath = cfgpath
+        self._cfgpath, self._is_profile = cfgpath, bool(cfgpath and profiles.of(cfgpath))
         self.daemon_pid = daemon_pid
         self.quit_ev = quit_ev
+        self.idle = False                     # no device attached
         self._cfgui = None                    # the running config-editor process, if any
         self.update_available = None          # latest version string, once a newer release is seen
         self.check_updates = read_check_updates(cfgpath)
+
+    @property
+    def cfgpath(self):
+        """The profile in use can change while we run."""
+        return config_path() if self._is_profile else self._cfgpath
 
     # ---- menu model ----
 
@@ -554,6 +562,10 @@ class Menu(ServiceInterface):
         shown = self.cfgpath.replace(home, "~", 1) if self.cfgpath.startswith(home) else self.cfgpath
         if mid == MI_INFO:
             return {"label": Variant("s", T("%s — version %s") % (APP_NAME, VERSION)),
+                    "enabled": Variant("b", False)}
+        if mid == MI_DEVICE:
+            return {"label": Variant("s", T("Hercules not connected") if self.idle
+                                     else T("Hercules connected")),
                     "enabled": Variant("b", False)}
         if mid == MI_CONFIG:
             return {"label": Variant("s", T("Configure…"))}
@@ -581,7 +593,7 @@ class Menu(ServiceInterface):
 
     def _layout(self):
         appimage = bool(os.environ.get("APPIMAGE"))   # update items only make sense for the AppImage
-        ids = [MI_INFO, MI_CONFIG, MI_EDIT, MI_AUTOSTART]
+        ids = [MI_INFO, MI_DEVICE, MI_CONFIG, MI_EDIT, MI_AUTOSTART]
         if appimage:
             ids.append(MI_AUTOUPD)
         ids.append(MI_SEP)
@@ -694,6 +706,10 @@ class Menu(ServiceInterface):
         self.ItemsPropertiesUpdated()
         self.LayoutUpdated()
 
+    def set_idle(self, idle):
+        self.idle = bool(idle)
+        self._refresh()
+
     def set_update_available(self, version):
         """Called by the startup check when a newer release exists: relabel the update item."""
         self.update_available = version
@@ -752,7 +768,7 @@ class Menu(ServiceInterface):
 
     @method()
     def GetGroupProperties(self, ids: "ai", names: "as") -> "a(ia{sv})":
-        ids = ids or [0, MI_INFO, MI_CONFIG, MI_EDIT, MI_AUTOSTART, MI_AUTOUPD, MI_SEP,
+        ids = ids or [0, MI_INFO, MI_DEVICE, MI_CONFIG, MI_EDIT, MI_AUTOSTART, MI_AUTOUPD, MI_SEP,
                       MI_UPDATE, MI_RESTART, MI_QUIT]
         return [[i, self._props(i)] for i in ids]
 
@@ -831,7 +847,7 @@ async def amain(daemon_pid, cfgpath, icon, state_file):
     sni = Sni(icon_pixmap(im), icon_pixmap(_greyed(im)),
               "version %s — config: %s" % (VERSION, cfgpath))
     last_state = read_state(state_file)       # correct icon from the first paint (no flicker)
-    sni._idle = (last_state == "idle")
+    sni._idle = menu.idle = (last_state == "idle")
     sni.on_activate = menu.open_config_ui
     bus.export(MENU_PATH, menu)
     bus.export(ITEM_PATH, sni)
@@ -850,6 +866,7 @@ async def amain(daemon_pid, cfgpath, icon, state_file):
         if st and st != last_state:
             last_state = st
             sni.set_idle(st == "idle")        # greyed when no device is attached
+            menu.set_idle(st == "idle")
         try:
             await asyncio.wait_for(quit_ev.wait(), 1.0)
         except asyncio.TimeoutError:

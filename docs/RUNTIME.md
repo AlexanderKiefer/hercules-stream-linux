@@ -116,10 +116,13 @@ a **Display** tab holds the `[ui]` knobs, and a **live 480×272 preview** re-ren
 `render.py`. The arrangement is approximate, the device lays the elements out itself. Add/remove pages; pickers for
 icons (built-ins + Browse) and matches (live `pactl` apps + tokens); a colour-wheel swatch.
 Saving rewrites the file from its values (comments are lost) and keeps the
-previous file as `.bak`. Bottom-row buttons: **Revert** reloads from disk; **Apply (save)**
-writes the file and makes its profile the active one; **Apply & Restart** also sends SIGUSR1 to the
-daemon (`src/daemonctl.py`, pid from the single-instance lock file), which stops cleanly and execs
-itself with the same options. The profile row above the tabs switches, adds (as a copy) and deletes
+previous file as `.bak`. Bottom-row buttons: **Revert** reloads from disk, **Save** writes
+the file. Every change is also sent to the running daemon 0.4 s after the last keystroke, unsaved:
+`daemonctl.apply_live` writes `live.toml` next to `config.toml` and sends SIGUSR2; the daemon's
+`_Live` thread reads and draws it, the device loop only sends the result (the background only if it
+changed). Values it cannot read are ignored. Closing without saving restores the saved state.
+Changing the language restarts the daemon with SIGUSR1: it stops cleanly and execs itself with the
+same options. A daemon that does not handle a signal is never sent one. The profile row above the tabs switches, adds (as a copy) and deletes
 profiles; **Reset to default** exists only for the Default profile and restores the bundled template;
 **Close** (bottom-right) dismisses the window. Tkinter needs Tk; the tray's launch gate falls back to
 raw-file editing when Tk/PIL are missing. The AppImage already bundles `_tkinter` + Tcl/Tk

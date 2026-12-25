@@ -30,8 +30,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   profiles start as a copy.
 - **Language:** English (default) or German for the editor, tray menu and terminal, chosen in the editor.
 - **About** page with version, links and licences; the editor window has the program icon.
-- An icon that cannot be read, or a missing `rsvg-convert`, leaves only that icon empty.
-- **Apply & Restart** also works for an unpacked AppImage, and keeps the terminal and `--debug`.
+- An icon that cannot be read, or a missing `rsvg-convert`, leaves only that icon empty. A broken
+  background picture gives a plain background.
+- The editor has a button to choose a background picture.
+- The editor and the tray menu show whether the Hercules is connected.
+- After plugging in, the software waits until the device has started (8 s) before it draws the display;
+  before, the factory picture could stay.
+- **Changes in the editor appear on the device at once.** Save keeps them; "Apply & Restart" is gone.
+- Bars have a green background by default.
+- The editor explains which size and format a background picture should have.
 - **Editor:** the preview is smooth and shows the bars like the device does. Settings without any
   effect and the scroll bars are gone.
 - **Level bars for programs** (browser, media player, default output) on the display.

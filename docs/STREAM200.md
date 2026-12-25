@@ -6,6 +6,8 @@ the start-up configuration captured from the Windows app, then polls the telemet
 reply) 50 times a second.
 
 While no device is attached the daemon waits for it; after a replug it sends the configuration again.
+A device that was just plugged in acknowledges display frames while it is still starting, but keeps its
+factory picture. So the daemon waits until 8 s after plugging in (`SETTLE_S`, not measured exactly).
 
 ## On-device mixer (`hw:` lanes, hardware-verified 2026-12-25)
 

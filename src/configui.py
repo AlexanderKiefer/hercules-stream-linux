@@ -352,6 +352,7 @@ class ConfigUI:
         self._rend = None
         self._icons = {}                         # name -> drawn icon
         self._pending = None
+        self._live_job = None
         self._preview_imgtk = None
         self.last_page = 0                       # the page the preview tracks (sticky on Display)
         self.icon_values = scan_icons()
@@ -403,6 +404,8 @@ class ConfigUI:
         self._update_page_buttons()
         self.refresh_preview()
         self._loaded()
+        self._sent = getattr(self, "_sent", None) or self._clean     # what the device shows
+        root.protocol("WM_DELETE_WINDOW", self.close)
         root.update_idletasks()                  # nothing scrolls: never smaller than the content
         root.minsize(max(1190, root.winfo_reqwidth()), max(620, root.winfo_reqheight()))
 
@@ -437,6 +440,22 @@ class ConfigUI:
         p = filedialog.askopenfilename(
             title=T("Choose a custom icon image"),
             filetypes=[("Images", "*.png *.svg *.jpg *.jpeg *.gif *.bmp"), ("All files", "*.*")])
+        if p:
+            var.set(p)
+
+    def _browse_background(self, var):
+        import subprocess
+        start = os.path.dirname(os.path.expanduser(var.get()))       # next to the current picture
+        if not start or not os.path.isdir(start):
+            try:
+                start = subprocess.run(["xdg-user-dir", "PICTURES"], capture_output=True, text=True,
+                                       timeout=2).stdout.strip()
+            except (OSError, subprocess.SubprocessError):
+                start = ""
+        p = filedialog.askopenfilename(
+            initialdir=start if os.path.isdir(start) else os.path.expanduser("~"),
+            title=T("Choose a background picture"),
+            filetypes=[("Images", "*.png *.jpg *.jpeg *.gif *.bmp *.webp"), ("All files", "*.*")])
         if p:
             var.set(p)
 
@@ -581,7 +600,7 @@ class ConfigUI:
         grid = ttk.Labelframe(f, text=T("Colours"), padding=8)
         grid.pack(fill="x", pady=8)
         fields = [("background", "Background", "#101018"),
-                  ("vu_bg_color", "Bar background", "#202020"),
+                  ("vu_bg_color", "Bar background", "#20a820"),
                   ("vu_cap_color", "Bar marker", "#ffffff")]
         for r, (key, lbl, dflt) in enumerate(fields):
             lab = ttk.Label(grid, text=T(lbl), width=24)
@@ -591,9 +610,17 @@ class ConfigUI:
             self.ui_vars[key] = var
             if key.endswith("_color") or key == "background":
                 self._color_field(grid, var, width=11).grid(row=r, column=1, sticky="w")
+            if key == "background":
+                ttk.Button(grid, text=T("Picture…"),
+                           command=lambda v=var: self._browse_background(v)).grid(row=r, column=2, padx=6)
 
+        ttk.Label(f, text=T("Background picture: 480 x 272 pixels fits exactly. Other sizes are scaled to fill "
+                            "the display and cut at the edges. PNG, JPG, WebP, BMP or GIF (no animation). "
+                            "It is shown with 256 colours, so soft gradients can show steps. Dark, calm "
+                            "pictures keep names and icons readable; the buttons cover the bottom."),
+                  foreground="#777", wraplength=490, justify="left").pack(anchor="w", pady=(6, 0))
         ttk.Label(f, text=T("Brightness is set with the button on the back of the device."),
-                  foreground="#777", wraplength=380, justify="left").pack(anchor="w", pady=(6, 0))
+                  foreground="#777", wraplength=490, justify="left").pack(anchor="w", pady=(10, 0))
 
     def _build_stream200_tab(self):
         """The Stream 200 XLR tab — only the RIGHT-SIDE additions live here: the 5 fixed buttons (set an
@@ -712,18 +739,27 @@ class ConfigUI:
         clean, size, tab = self._clean, self.root.geometry(), self._raw_tab_index()
         if self._pending:
             self.root.after_cancel(self._pending)
+        self.root.after_cancel(self._device_job)
+        if self._live_job:
+            self.root.after_cancel(self._live_job)
         for w in self.root.winfo_children():
             w.destroy()
         self.__init__(self.root, self.cfg, self.path)
         self._clean = clean
         self.root.geometry(size)
         self.nb.select(tab)
-        self.status.config(text=T("Tray menu and terminal follow after Apply & Restart."),
-                           foreground="#777")
+        if daemonctl.restart_daemon():           # for the tray menu and the terminal
+            self._sent = self._clean             # it starts with what is saved
+            self._live_soon(4000)
 
     def _build_preview(self, parent):
-        ttk.Label(parent, text=T("Live panel preview"),
-                  font=("TkDefaultFont", 10, "bold")).pack(anchor="w")
+        head = ttk.Frame(parent)
+        head.pack(fill="x")
+        ttk.Label(head, text=T("Live panel preview"),
+                  font=("TkDefaultFont", 10, "bold")).pack(side="left")
+        self.device_label = ttk.Label(head, font=("TkDefaultFont", 10, "bold"))
+        self.device_label.pack(side="right")
+        self._show_device()
         self.canvas = tk.Canvas(parent, width=int(PANEL_W * SCALE),
                                 height=int(PANEL_H * SCALE), bg="#000000",
                                 highlightthickness=1, highlightbackground="#444")
@@ -738,12 +774,19 @@ class ConfigUI:
         self.path_label = ttk.Label(b, foreground="#777")
         self.path_label.pack(anchor="w", pady=(0, 6))
         ttk.Button(b, text=T("Revert"), command=self.revert).pack(side="left")
-        ttk.Button(b, text=T("Close"), command=self.root.destroy).pack(side="right", padx=(8, 0))
-        ttk.Button(b, text=T("Apply & Restart"), command=self.apply_restart).pack(side="right")
-        ttk.Button(b, text=T("Apply (save)"), command=self.apply).pack(side="right", padx=(0, 8))
+        ttk.Button(b, text=T("Close"), command=self.close).pack(side="right", padx=(8, 0))
+        ttk.Button(b, text=T("Save"), command=self.apply).pack(side="right")
         self.status = ttk.Label(parent, text="", foreground="#2a7",
                                 wraplength=int(PANEL_W * SCALE), justify="left")
         self.status.pack(anchor="w", pady=4)
+
+    def _show_device(self):
+        """Is the device connected? Refreshed every second."""
+        text, colour = {"active": (T("● Hercules connected"), "#1a7f37"),
+                        "idle": (T("● Hercules not connected"), "#c0392b")}.get(
+            daemonctl.device_state(), (T("● Software is not running"), "#8a6d00"))
+        self.device_label.config(text=text, foreground=colour)
+        self._device_job = self.root.after(1000, self._show_device)
 
     # ------------------------------------------------------------ preview render
 
@@ -773,7 +816,7 @@ class ConfigUI:
         """One level bar like on the device: two 8 px halves, `x` = left edge of the gap."""
         top, bottom = 78, 198
         h = bottom - top
-        track = rgb_of(ui.get("vu_bg_color", "#202020"))
+        track = rgb_of(ui.get("vu_bg_color", "#20a820"))
         cap = rgb_of(ui.get("vu_cap_color", "#ffffff"))
         stops = [rgb_of(s) for s in (spec if isinstance(spec, list) else [spec])] or [(128, 128, 128)]
         halves = ((x - 8, x), (x + 2, x + 10))
@@ -902,6 +945,37 @@ class ConfigUI:
         self.canvas.delete("all")
         self.canvas.create_image(0, 0, anchor="nw", image=self._preview_imgtk)
         self.nb.tab(i, text=self.page_vars[i]["name"].get() or "Page")
+        self._live_soon()
+
+    # ------------------------------------------------------------ changes go to the device at once
+
+    def _live_soon(self, ms=400):
+        if self._live_job:
+            self.root.after_cancel(self._live_job)
+        self._live_job = self.root.after(ms, self._live_push)
+
+    def _live_push(self):
+        """Show the current values on the device. Nothing is saved."""
+        self._live_job = None
+        if not self.profile:                     # some other file: the daemon may not even use it
+            return
+        self._sync_all()
+        text = toml_dump(self.cfg)
+        if text == self._sent or not daemonctl.apply_live(text, min(self.last_page, len(self.page_vars) - 1)):
+            return
+        self._sent = text
+        if text != self._clean:
+            self.status.config(text=T("Shown on the device. Save to keep it."), foreground="#777")
+
+    def close(self):
+        if self._dirty():
+            keep = messagebox.askyesnocancel(T("Close"), T("Save the changes to '%s' first?")
+                                             % (self.profile or self._short(self.path)))
+            if keep is None or (keep and not self._save()):
+                return
+        if self.profile and self._clean != self._sent:       # back to what is saved
+            daemonctl.apply_live(self._clean, 0)
+        self.root.destroy()
 
     # ------------------------------------------------------------ tabs / page state
 
@@ -1010,11 +1084,12 @@ class ConfigUI:
                 return
         try:
             self._load(name)
+            profiles.activate(name)
         except Exception as e:
             self.profile_var.set(self.profile)
             messagebox.showerror(T("Profile"), T("Cannot load '%s': %s") % (name, e))
             return
-        self.status.config(text=T("Profile '%s' — press Apply & Restart to use it.") % name,
+        self.status.config(text=T("Profile '%s' is in use now.") % name,
                            foreground="#777")
 
     def new_profile(self):
@@ -1027,10 +1102,11 @@ class ConfigUI:
         try:
             profiles.create(name, toml_dump(self.cfg))
             self._load(name)
+            profiles.activate(name)
         except (ValueError, OSError) as e:
             messagebox.showerror(T("New profile"), str(e))
             return
-        self.status.config(text=T("Profile '%s' created — press Apply & Restart to use it.") % name,
+        self.status.config(text=T("Profile '%s' created, it is in use now.") % name,
                            foreground="#2a7")
 
     def delete_profile(self):
@@ -1043,8 +1119,7 @@ class ConfigUI:
         except (ValueError, OSError) as e:
             messagebox.showerror(T("Delete profile"), str(e))
             return
-        self.status.config(text=T("Profile '%s' deleted. Default is shown — press Apply & Restart "
-                           "to use it.") % name, foreground="#777")
+        self.status.config(text=T("Profile '%s' deleted. Default is in use now.") % name, foreground="#777")
 
     def reset_profile(self):
         if not messagebox.askyesno(T("Reset to default"), T("Replace the Default profile with the original "
@@ -1056,7 +1131,7 @@ class ConfigUI:
         except OSError as e:
             messagebox.showerror(T("Reset to default"), str(e))
             return
-        self.status.config(text=T("Default profile reset — press Apply & Restart to use it."),
+        self.status.config(text=T("Default profile reset."),
                            foreground="#2a7")
 
     # ------------------------------------------------------------ save / revert
@@ -1093,25 +1168,10 @@ class ConfigUI:
     def apply(self):
         if not self._save():
             return
-        self.status.config(
-            text=T("Saved %s. It takes effect with the next start (or Apply & Restart).")
-            % self._short(self.path),
-            foreground="#2a7")
-
-    def apply_restart(self):
-        if not self._save():
-            return
-        pid = daemonctl.restart_daemon()
-        if pid:
-            self.status.config(
-                text=T("Saved. Loading profile '%s' — the display goes dark for a moment.") % self.profile
-                if self.profile else
-                T("Saved. Loading the settings — the display goes dark for a moment."),
-                foreground="#2a7")
-        else:
-            self.status.config(
-                text=T("Saved, but found no running daemon to restart — start it to apply."),
-                foreground="#a70")
+        self._live_push()
+        self.status.config(text=T("Saved %s.") % self._short(self.path) if self._sent == self._clean else
+                           T("Saved %s. It takes effect with the next start.") % self._short(self.path),
+                           foreground="#2a7")
 
     def revert(self):
         if not messagebox.askyesno(T("Revert"), T("Discard edits and reload from disk?")):

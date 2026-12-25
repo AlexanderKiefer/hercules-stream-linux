@@ -87,6 +87,8 @@ def reset(template):
     if os.path.exists(p):
         shutil.copy2(p, p + ".bak")
     shutil.copyfile(template, p)
+    import firstrun
+    firstrun.refresh_config(p, template)         # unedited again: follows the next bundled default
 
 
 def selftest():
@@ -117,6 +119,7 @@ def selftest():
             reset(tpl)
             with open(path(DEFAULT)) as a, open(path(DEFAULT) + ".bak") as b:
                 ok = ok and (a.read(), b.read()) == ("a = 1\n", "a = 2\n")
+            ok = ok and os.path.exists(path(DEFAULT) + ".default")
         finally:
             paths.default_config = saved
     print("  profiles: names, switch, delete, reset: %s" % ("OK" if ok else "FAIL"))

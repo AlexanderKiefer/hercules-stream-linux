@@ -41,8 +41,12 @@ def background_image(rend, spec):
     from PIL import Image, ImageOps
     size, spec = (480, 272), spec or BACKGROUND
     path = rend.resolve(spec) if os.path.sep in spec else None
-    if path:
-        return ImageOps.fit(Image.open(path).convert("RGB"), size)
+    try:
+        if path:
+            return ImageOps.fit(Image.open(path).convert("RGB"), size)
+    except Exception as e:                   # one bad picture must not switch the display off
+        print("  (background %r not usable: %s)" % (spec, e))
+        return Image.new("RGB", size, render.parse_rgb(BACKGROUND))
     try:
         return Image.new("RGB", size, render.parse_rgb(spec))
     except ValueError:
@@ -133,7 +137,7 @@ class Panel:
             icon, mask = r.icon_rgba(rows[0][0][pos]), r.label_mask(rows[0][1][pos])
             knobs.append(tuple([(icon_bytes(i), pos), (label_bytes(mask, g), pos)]
                                for i, g in ((icon, 255), (dimmed(icon), MUTED_GREY))))
-        track = render.parse_rgb(self.ui.get("vu_bg_color", "#202020"))
+        track = render.parse_rgb(self.ui.get("vu_bg_color", "#20a820"))
         cap = render.parse_rgb(self.ui.get("vu_cap_color", "#ffffff"))
         for pos, c in enumerate(_four(pg.get("colors"), "blue")):
             stops = c if isinstance(c, list) and c else [c or "blue"]
@@ -275,6 +279,8 @@ def selftest(cfg):
     ok = ok and [f[16] for f in t.out if f[5] == 5] == [0, 0, 1, 1, 2, 2, 3, 3]
     ok = ok and label_bytes(p.rend.label_mask(""))[64:] == bytes(880)
     ok = ok and icon_bytes(p.rend.icon_rgba(""))[1024:] == bytes(1024)
+    broken = background_image(p.rend, os.path.abspath(__file__))     # not a picture
+    ok = ok and broken.getpixel((0, 0)) == render.parse_rgb(BACKGROUND)
     ok = ok and all(len(e) in sm200.ELEM_SIZES for pg in p.pages for e, _ in pg[0])
     n = len(t.out)
     p.mark(t, 0, (False,) * N, (True, False, False, False), seq)
