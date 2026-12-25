@@ -25,11 +25,6 @@ CREATOR, AUDIENCE = 1, 2
 N = 4
 BACKGROUND = "#101018"
 MUTED_GREY = 96
-# The firmware draws each stereo pair as two 8 px bars with a 2 px gap that shows the background
-# (measured on a photo). Filling the gap makes a pair look like one bar: (x in the column, top y).
-COLUMN = 120
-GAPS = ((44, 78), (73, 75))              # creator, audience
-GAP_BOTTOM = 200                         # hidden under the coloured line below the bars
 
 
 class PanelError(Exception):
@@ -38,6 +33,20 @@ class PanelError(Exception):
 
 def _bgr(rgb):
     return bytes((rgb[2], rgb[1], rgb[0], 0))
+
+
+def background_image(rend, spec):
+    """`spec` = a colour, or the path of a picture (scaled to fill, centre kept)."""
+    from PIL import Image, ImageOps
+    size, spec = (480, 272), spec or BACKGROUND
+    path = rend.resolve(spec) if os.path.sep in spec else None
+    if path:
+        return ImageOps.fit(Image.open(path).convert("RGB"), size)
+    try:
+        return Image.new("RGB", size, render.parse_rgb(spec))
+    except ValueError:
+        print("  (background %r not found, using a plain colour)" % spec)
+        return Image.new("RGB", size, render.parse_rgb(BACKGROUND))
 
 
 def background_bytes(im):
@@ -80,6 +89,17 @@ def bar_frame(pos, mix, low, high, track, cap):
     return bytes(b)
 
 
+def level_frame(pos, value):
+    """op 0x05 type 0x20: level 0..100 of a knob whose sound is not a device track. The Windows
+    app only ever sends mix 1 and the same value for left and right."""
+    return struct.pack("<IBBBB3I20xI16x2I4x", 72, 1, 5, 0, 0, 0, 0x20, pos, CREATOR, value, value)
+
+
+def mark_frame(pos, percent):
+    """op 0x05 type 0x40: volume mark next to the bar of such a knob."""
+    return struct.pack("<IBBBB3I20xI24xI", 72, 1, 5, 0, 0, 0, 0x40, pos, CREATOR, percent * 100)
+
+
 def _four(values, default=""):
     return (list(values or []) + [default] * N)[:N]
 
@@ -92,31 +112,9 @@ class Panel:
         self.ok = True
         self.ui = cfg.get("ui") or {}
         self.rend = render.Renderer()
-        im = self._background(self.ui.get("background") or BACKGROUND)
-        if self.ui.get("stereo_as_one", True):
-            self._fill_gaps(im)
+        im = background_image(self.rend, self.ui.get("background"))
         self.back = background_bytes(im)
         self.pages = [self._page(p) for p in cfg.get("pages") or []]
-
-    def _background(self, spec):
-        """`spec` = a colour, or the path of a picture (scaled to fill, centre kept)."""
-        from PIL import Image, ImageOps
-        size = (480, 272)
-        path = self.rend.resolve(spec) if os.path.sep in spec else None
-        if path:
-            return ImageOps.fit(Image.open(path).convert("RGB"), size)
-        try:
-            return Image.new("RGB", size, render.parse_rgb(spec))
-        except ValueError:
-            print("  (background %r not found, using a plain colour)" % spec)
-            return Image.new("RGB", size, render.parse_rgb(BACKGROUND))
-
-    def _fill_gaps(self, im):
-        color = render.parse_rgb(self.ui.get("vu_bg_color", "#202020"))
-        for pos in range(N):
-            for x, top in GAPS:          # one pixel wider on both sides, the bars cover that
-                x += pos * COLUMN
-                im.paste(color, (x - 1, top, x + 3, GAP_BOTTOM))
 
     def _page(self, pg):
         """-> (elements, bars, lanes): [(payload, mix index)], [(frame, muted frame)], and per
@@ -222,6 +220,42 @@ class Panel:
                            tr, seq)
 
 
+class Levels:
+    """Level bars and volume marks of the lanes the device does not mix (programs, default output)."""
+
+    def __init__(self, log=lambda *a: None):
+        self.log = log
+        self.turn = 0
+        self.sent = [None] * N           # None = the device may still show an older value
+        self.marked = [None] * N
+        self.missed = 0
+
+    def reset(self):
+        self.sent, self.marked = [None] * N, [None] * N
+
+    def send(self, tr, values, seq, marks=(None,) * N):
+        """At most one frame per call, knobs in turn. None = not ours. Returns the next seq."""
+        if self.missed >= 3:
+            return seq
+        i, self.turn = self.turn, (self.turn + 1) % N
+        done, v, build = self.marked, marks[i], mark_frame
+        if v is None or v == done[i]:
+            done, v, build = self.sent, values[i], level_frame
+        if v is None or v == done[i]:
+            return seq
+        b = bytearray(build(i, v))
+        b[6] = seq
+        tr.write(bytes(b))
+        a = tr.read_in(512)
+        if a and len(a) >= 7 and a[5] == b[5] | 0x80 and a[6] == seq:
+            done[i], self.missed = v, 0
+        else:
+            self.missed += 1
+            self.log("LEVEL knob %d not acknowledged%s", i + 1,
+                     ", levels off" if self.missed >= 3 else "")
+        return sm200.next_seq(seq)
+
+
 def selftest(cfg):
     """Offline: sizes, order, transparency, and that a missing ack only stops the display."""
     class Fake:
@@ -246,6 +280,21 @@ def selftest(cfg):
     ok = ok and [(f[5], f[12], f[16]) for f in t.out[n:]] == [
         (7, 10, 0), (7, 10, 0), (7, 6, 0), (5, 12, 0), (5, 12, 0)]
     ok = ok and all(f[44:48] == f[48:52] == f[52:56] for f in t.out[n + 3:])
+    ok = ok and level_frame(2, 76).hex() == (
+        "480000000105000000000000" "20000000" "02000000" + "00" * 20 + "01000000" + "00" * 16
+        + "4c0000004c000000" + "00" * 4)
+    ok = ok and len(mark_frame(3, 45)) == 72 and mark_frame(3, 45)[68:].hex() == "94110000"
+    t, lv = Fake(), Levels()
+    lv.send(t, [5] * N, 1, [70] * N)
+    ok = ok and t.out[0][12] == 0x40                                     # the mark goes first
+    t, lv = Fake(), Levels()
+    for _ in range(12):
+        lv.send(t, [None, 50, 0, None], 1)
+    ok = ok and [(f[16], f[60]) for f in t.out] == [(1, 50), (2, 0)]      # changes only
+    t = Fake(limit=0)
+    for k in range(40):
+        lv.send(t, [k] * N, 1)
+    ok = ok and len(t.out) == 3                                          # gives up, no stall
     import contextlib
     import io
     with contextlib.redirect_stdout(io.StringIO()):

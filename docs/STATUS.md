@@ -19,7 +19,6 @@ What was verified on hardware (SteamOS). Update it after every device test.
 | Display: background, icons, labels, bar colours of page 1 | verified 2026-12-25 |
 | Page change with tracks and display | verified 2026-12-25 |
 | Display: picture as background, order of the two bar colours | not verified |
-| Display: level bars of lanes that are not device tracks (page 2) | not implemented |
-| Display: muted knob turns grey, stereo pair as one bar | verified 2026-12-25 |
-| Display: brightness | not implemented |
+| Display: icons, labels and level bars of programs (page 2) | verified 2026-12-25 |
+| Display: muted knob turns grey | verified 2026-12-25 |
 | Other distributions | not verified |

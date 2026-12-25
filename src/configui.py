@@ -36,7 +36,8 @@ except ImportError:                                        # <3.11 source instal
 
 from PIL import Image, ImageDraw, ImageTk                  # noqa: E402
 import daemonctl                                            # noqa: E402
-from render import Renderer, parse_color, rgb565, to_image    # noqa: E402
+from render import Renderer, parse_rgb                       # noqa: E402
+import panel                                                # noqa: E402
 from paths import ROOT                                      # noqa: E402
 try:
     from paths import config_path
@@ -44,9 +45,10 @@ except Exception:                                          # pragma: no cover
     config_path = None
 
 PANEL_W, PANEL_H = 480, 272
+DRAW = 4                                                   # drawn larger, then reduced smoothly
 SCALE = 1.3                                                # preview zoom
 COLW = PANEL_W // 4
-CLIP_FRAC = 16.0 / 121.0                                   # firmware-fixed clip-zone share
+
 
 COLOR_NAMES = ["red", "orange", "amber", "yellow", "lime", "green", "teal", "cyan",
                "blue", "purple", "violet", "magenta", "pink", "discord", "white", "grey"]
@@ -65,9 +67,8 @@ ACTION_SCHEMES = ["mute", "cmd", "page", "none"]
 S200_BUTTONS = [("mute", "Mute"), ("link", "Link"), ("page", "Next page"),
                 ("creator", "Creator / Audience")]
 S200_DIALS = [("headset", "Headset")]
-# sample meter heights per lane: mostly quiet (only the lane's own colour), one loud
-# enough to reach the warning band + clip zone — so orange/red read as a peak, not the norm
-DEMO_LEVELS = [0.22, 0.96, 0.16, 0.40]
+# preview: sample (level, volume) per knob
+DEMO = [(0.55, 0.80), (0.70, 1.00), (0.35, 0.60), (0.45, 0.75)]
 
 HEADER_TIPS = {
     "Match (app / token)": "Which audio this encoder controls: an app-name substring "
@@ -76,32 +77,19 @@ HEADER_TIPS = {
     "Icon": "Icon shown above the lane: pick a built-in name from the list, or click … "
         "to browse for a custom image (PNG/SVG/…).",
     "Label": "Text shown under the icon. Defaults to the match string if left blank.",
-    "Colour / gradient": "VU bar body colour. A name, #rrggbb, or a comma list like "
-        "'green, yellow' to make a vertical gradient (bottom → top). Click the swatch "
-        "to pick from a colour wheel.",
+    "Colour / gradient": "Colour of the level bars. A name, #rrggbb, or two colours like "
+        "'green, yellow' for a gradient. Click the swatch to pick from a colour wheel.",
     "Action": "Left dropdown = what the button does; right = its target. "
         "mute toggles a lane's mute (target = a match/token), cmd runs a shell command "
         "(target = the command), page switches page (target = next/prev/number). "
         "none (or a blank target) = does nothing.",
 }
 UI_TIPS = {
-    "brightness": "Panel backlight 0–100 at startup. 0 powers the panel OFF.",
     "check_updates": "AppImage only: on startup, check GitHub for a newer release and notify "
                      "(the tray's 'Check for updates automatically' toggles this too).",
-    "vu": "Show live VU meter bars — read-only metering of each lane's own audio.",
-    "vu_scale": "Scale each bar by the lane's volume: a full signal tops out at the volume "
-        "level (muted lane → no bar), like the vendor UI. Off = absolute level.",
-    "stereo_as_one": "Fill the thin gap between the left and right level so they look like one bar.",
-    "mute_blink": "When a lane is muted, blink its action-button LED.",
-    "vu_gain": "Input gain applied before metering — higher makes the bars react sooner.",
-    "vu_release": "Bar fall smoothing per frame: 0 = raw/snappy, 0.95 = very slow.",
-    "vu_band_from": "The orange warning band starts at this % of the FULL bar, up to the "
-        "clip zone. 75 = a thin band near the top; lower = warns earlier. 100 = no band.",
-    "vu_band_color": "Colour of the warning band (the loud zone below the clip zone).",
-    "vu_clip_color": "Colour of the clip zone — the device-fixed top ~13% of every bar "
-        "(starts ~87%; the zone size is firmware-fixed, not configurable).",
-    "vu_cap_color": "Peak-cap marker colour; on the device its falling trail fades to black.",
-    "vu_bg_color": "Unlit bar background — the track behind the current level.",
+    "background": "A colour, or the path of a picture (480x272).",
+    "vu_cap_color": "Colour of the marker on the bar.",
+    "vu_bg_color": "Colour of the bar behind the current level.",
 }
 
 
@@ -151,32 +139,6 @@ def tip(widget, text):
         Tooltip(widget, text)
 
 
-class ScrollFrame(ttk.Frame):
-    """A frame whose content scrolls (v + h) — guarantees the editor is never clipped,
-    whatever the window/screen size. Put content in `.inner`."""
-
-    def __init__(self, parent):
-        super().__init__(parent)
-        c = tk.Canvas(self, highlightthickness=0)
-        vsb = ttk.Scrollbar(self, orient="vertical", command=c.yview)
-        hsb = ttk.Scrollbar(self, orient="horizontal", command=c.xview)
-        self.inner = ttk.Frame(c)
-        self.inner.bind("<Configure>", lambda e: c.configure(scrollregion=c.bbox("all")))
-        c.create_window((0, 0), window=self.inner, anchor="nw")
-        c.configure(yscrollcommand=vsb.set, xscrollcommand=hsb.set)
-        c.grid(row=0, column=0, sticky="nsew")
-        vsb.grid(row=0, column=1, sticky="ns")
-        hsb.grid(row=1, column=0, sticky="ew")
-        self.grid_rowconfigure(0, weight=1)
-        self.grid_columnconfigure(0, weight=1)
-        self._c = c
-        c.bind("<Enter>", lambda e: c.bind_all("<MouseWheel>", self._wheel))
-        c.bind("<Leave>", lambda e: c.unbind_all("<MouseWheel>"))
-
-    def _wheel(self, e):
-        self._c.yview_scroll(int(-(e.delta) / 120), "units")
-
-
 # ---------------------------------------------------------------- discovery
 
 
@@ -214,10 +176,9 @@ def match_candidates():
 
 def rgb_of(spec):
     try:
-        v565 = parse_color(spec)
+        return parse_rgb(spec)
     except Exception:
-        v565 = parse_color("grey")
-    return rgb565(0xF0000 | v565)
+        return parse_rgb("grey")
 
 
 def hex_of(spec):
@@ -234,14 +195,6 @@ def lerp_stops(stops, t):
     f = seg - i
     a, b = stops[i], stops[min(i + 1, len(stops) - 1)]
     return tuple(int(a[k] + (b[k] - a[k]) * f) for k in range(3))
-
-
-def elem_image(px, w, h):
-    rgb = to_image(px, w, h).convert("RGB")
-    mask = Image.new("L", (w, h))
-    mask.putdata([255 if v else 0 for v in px])
-    rgb.putalpha(mask)
-    return rgb
 
 
 def spec_from_text(text):
@@ -394,6 +347,7 @@ class ConfigUI:
         self.cfg.setdefault("ui", {})
         self.cfg.setdefault("pages", [])
         self._rend = None
+        self._icons = {}                         # name -> drawn icon
         self._pending = None
         self._preview_imgtk = None
         self.last_page = 0                       # the page the preview tracks (sticky on Display)
@@ -402,7 +356,6 @@ class ConfigUI:
 
         root.title("Hercules Stream — Configuration  (prototype)")
         root.geometry("1340x800")
-        root.minsize(1060, 620)
 
         main = ttk.Frame(root, padding=8)
         main.pack(fill="both", expand=True)
@@ -433,11 +386,13 @@ class ConfigUI:
         self.nb.select(0)
         self._update_page_buttons()
         self.refresh_preview()
+        root.update_idletasks()                  # nothing scrolls: never smaller than the content
+        root.minsize(max(1190, root.winfo_reqwidth()), max(620, root.winfo_reqheight()))
 
     @property
     def rend(self):
         if self._rend is None:
-            self._rend = Renderer()
+            self._rend = Renderer(DRAW)
         return self._rend
 
     # ------------------------------------------------------------ field widgets
@@ -551,10 +506,8 @@ class ConfigUI:
         }
         self.page_vars.append(v)
 
-        sf = ScrollFrame(self.nb)
-        self.nb.add(sf, text=pg.get("name", "Page"))
-        f = ttk.Frame(sf.inner, padding=8)
-        f.pack(fill="both", expand=True)
+        f = ttk.Frame(self.nb, padding=8)
+        self.nb.add(f, text=pg.get("name", "Page"))
 
         top = ttk.Frame(f)
         top.pack(fill="x")
@@ -592,32 +545,15 @@ class ConfigUI:
     def _build_display_tab(self):
         ui = self.cfg["ui"]
         self.ui_vars = {}
-        sf = ScrollFrame(self.nb)
-        self.nb.add(sf, text="Display")
-        f = ttk.Frame(sf.inner, padding=10)
-        f.pack(fill="both", expand=True)
-
-        row = ttk.Frame(f)
-        row.pack(fill="x", pady=4)
-        bl = ttk.Label(row, text="Brightness", width=16)
-        bl.pack(side="left")
-        tip(bl, UI_TIPS["brightness"])
-        bv = tk.IntVar(value=int(ui.get("brightness", 80)))
-        self.ui_vars["brightness"] = bv
-        ttk.Scale(row, from_=0, to=100, variable=bv,
-                  command=lambda *_: self.schedule()).pack(side="left", fill="x", expand=True, padx=6)
-        ttk.Label(row, textvariable=bv, width=4).pack(side="left")
+        f = ttk.Frame(self.nb, padding=10)
+        self.nb.add(f, text="Display")
 
         tg = ttk.Frame(f)
         tg.pack(fill="x", pady=6)
         # [ui] tray is honored by the daemon and kept in config.toml, but intentionally NOT
         # exposed here — _sync_all merges into cfg["ui"], so the on-disk value round-trips
         # untouched. Edit the file to toggle the tray icon.
-        for key, lbl, dflt in [("vu", "VU meters", True),
-                               ("vu_scale", "Scale bar by volume", True),
-                               ("stereo_as_one", "Stereo as one bar", True),
-                               ("mute_blink", "Mute → button LED blink", True),
-                               ("check_updates", "Check for updates on startup", True)]:
+        for key, lbl, dflt in [("check_updates", "Check for updates on startup", True)]:
             var = tk.BooleanVar(value=bool(ui.get(key, dflt)))
             self.ui_vars[key] = var
             var.trace_add("write", self.schedule)
@@ -625,28 +561,21 @@ class ConfigUI:
             cbx.pack(side="left", padx=(0, 14))
             tip(cbx, UI_TIPS.get(key))
 
-        grid = ttk.Labelframe(f, text="VU colour model & gain", padding=8)
+        grid = ttk.Labelframe(f, text="Colours", padding=8)
         grid.pack(fill="x", pady=8)
-        fields = [("vu_gain", "Gain", 1.5), ("vu_release", "Release", 0.45),
-                  ("vu_band_from", "Warning band from %", 75),
-                  ("vu_band_color", "Warning band colour", "orange"),
-                  ("vu_clip_color", "Clip colour (top ~13%, fixed)", "#ff0000"),
-                  ("vu_cap_color", "Peak-cap colour", "#ffffff"),
-                  ("vu_bg_color", "Bar background", "#202020")]
+        fields = [("background", "Background", "#101018"),
+                  ("vu_bg_color", "Bar background", "#202020"),
+                  ("vu_cap_color", "Bar marker", "#ffffff")]
         for r, (key, lbl, dflt) in enumerate(fields):
             lab = ttk.Label(grid, text=lbl, width=24)
             lab.grid(row=r, column=0, sticky="w", pady=1)
             tip(lab, UI_TIPS.get(key))
             var = tk.StringVar(value=str(ui.get(key, dflt)))
             self.ui_vars[key] = var
-            if key.endswith("_color"):
+            if key.endswith("_color") or key == "background":
                 self._color_field(grid, var, width=11).grid(row=r, column=1, sticky="w")
-            else:
-                var.trace_add("write", self.schedule)
-                ttk.Entry(grid, textvariable=var, width=14).grid(row=r, column=1, sticky="w")
 
-        ttk.Label(f, text="band/clip positions are % of the full bar. The red clip zone is "
-                  "the firmware-fixed top ~13% (starts ~87%) — not adjustable.",
+        ttk.Label(f, text="Brightness is set with the button on the back of the device.",
                   foreground="#777", wraplength=380, justify="left").pack(anchor="w", pady=(6, 0))
 
     def _build_stream200_tab(self):
@@ -659,10 +588,8 @@ class ConfigUI:
         by_d = {d.get("name"): d for d in (s.get("dials") or []) if isinstance(d, dict)}
         self.s200_vars = {"poll_hz": tk.StringVar(value=str(s.get("poll_hz", 50))),
                           "buttons": [], "dials": []}
-        sf = ScrollFrame(self.nb)
-        self.nb.add(sf, text="200 XLR")
-        f = ttk.Frame(sf.inner, padding=10)
-        f.pack(fill="both", expand=True)
+        f = ttk.Frame(self.nb, padding=10)
+        self.nb.add(f, text="200 XLR")
 
         ttk.Label(f, text="Hercules Stream 200 XLR — extra controls",
                   font=("TkDefaultFont", 10, "bold")).pack(anchor="w")
@@ -671,7 +598,7 @@ class ConfigUI:
                 "lane the headphone dial controls. mute:all switches every track in "
                 "the device; link and creator/audience also keep their built-in function.")
         ttk.Label(f, text=note, foreground="#777", justify="left",
-                  wraplength=560).pack(anchor="w", pady=(2, 8))
+                  wraplength=490).pack(anchor="w", pady=(2, 8))
 
         top = ttk.Frame(f)
         top.pack(fill="x", pady=(0, 6))
@@ -714,7 +641,7 @@ class ConfigUI:
 
         ttk.Label(f, text="Action = what a button press does (mute a lane / run a command / "
                   "switch page / none). The headphone dial drives its lane's volume.",
-                  foreground="#777", wraplength=560, justify="left").pack(anchor="w",
+                  foreground="#777", wraplength=490, justify="left").pack(anchor="w",
                                                                           pady=(6, 0))
 
     def _build_preview(self, parent):
@@ -724,8 +651,9 @@ class ConfigUI:
                                 height=int(PANEL_H * SCALE), bg="#000000",
                                 highlightthickness=1, highlightbackground="#444")
         self.canvas.pack(pady=6)
-        ttk.Label(parent, text="bars at sample levels — orange/red show only where a lane "
-                  "peaks; white line = peak cap", foreground="#777",
+        ttk.Label(parent, text="Left pair: what you hear (Creator). Right pair: what your stream hears "
+                  "(Audience). A program has one pair. The white line beside a pair is its volume. "
+                  "The levels shown here are examples.", foreground="#777", justify="left",
                   wraplength=int(PANEL_W * SCALE)).pack(anchor="w")
 
         b = ttk.Frame(parent)
@@ -746,91 +674,69 @@ class ConfigUI:
         h = os.path.expanduser("~")
         return p.replace(h, "~", 1) if p.startswith(h) else p
 
-    def icon_img(self, name):
+    def _paste_icon(self, img, name, x, y):
         name = (name or "").strip()
-        if not name:
-            return None
-        try:
-            return elem_image(self.rend.icon_px(name), 32, 32)
-        except Exception:
-            return None
+        if name and name not in self._icons:
+            try:
+                self._icons[name] = self.rend.icon_rgba(name)
+            except Exception:
+                return                           # tried again on the next change
+        if name:
+            img.paste(self._icons[name], (x * DRAW, y * DRAW), self._icons[name])
 
-    def label_img(self, text):
-        try:
-            return elem_image(self.rend.label_px(text or ""), 110, 16)
-        except Exception:
-            return None
+    def _paste_label(self, img, text, x, y):
+        img.paste((255, 255, 255), (x * DRAW, y * DRAW), self.rend.label_mask(text or ""))
 
-    def _draw_bar(self, d, x0, ytop, x1, ybot, spec, ui, level):
-        h = ybot - ytop
-        d.rectangle([x0, ytop, x1, ybot], fill=rgb_of(ui.get("vu_bg_color", "#202020")))
-        clip = rgb_of(ui.get("vu_clip_color", "#ff0000"))
-        band = rgb_of(ui.get("vu_band_color", "orange"))
+    @staticmethod
+    def _box(d, x0, y0, x1, y1, fill):
+        """Filled box in panel pixels, right and bottom edge excluded."""
+        d.rectangle([x0 * DRAW, y0 * DRAW, x1 * DRAW - 1, y1 * DRAW - 1], fill=fill)
+
+    def _draw_bar(self, d, x, spec, ui, level, volume):
+        """One level bar like on the device: two 8 px halves, `x` = left edge of the gap."""
+        top, bottom = 78, 198
+        h = bottom - top
+        track = rgb_of(ui.get("vu_bg_color", "#202020"))
         cap = rgb_of(ui.get("vu_cap_color", "#ffffff"))
-        try:
-            band_from = max(0.0, min(1.0, float(ui.get("vu_band_from", 75)) / 100.0))
-        except Exception:
-            band_from = 0.75
         stops = [rgb_of(s) for s in (spec if isinstance(spec, list) else [spec])] or [(128, 128, 128)]
-        clip_top = 1.0 - CLIP_FRAC                # firmware-fixed clip zone (top ~13%)
-        for r in range(h):
-            frac = 1.0 - r / float(h)
-            if frac > level:                      # above the meter level → unlit track
-                continue
-            if frac >= clip_top:
-                col = clip
-            elif frac >= band_from:
-                col = band
-            else:
-                col = lerp_stops(stops, frac / band_from if band_from > 0 else 0.0)
-            d.line([(x0, ytop + r), (x1, ytop + r)], fill=col)
-        cap_y = ybot - int(level * h)
-        d.rectangle([x0, cap_y - 1, x1, cap_y + 1], fill=cap)
+        halves = ((x - 8, x), (x + 2, x + 10))
+        for a, b in halves:
+            self._box(d, a, top, b, bottom, track)
+            for r in range(int(level * h)):
+                self._box(d, a, bottom - r - 1, b, bottom - r, lerp_stops(stops, r / float(h)))
+            y = bottom - int(level * h)
+            self._box(d, a, y - 1, b, y, cap)
+        y = bottom - int(volume * h)
+        self._box(d, x + 12, y, x + 13, bottom, (255, 255, 255))
+        self._box(d, x + 10, y, x + 13, y + 1, (255, 255, 255))
 
     def render_preview(self, page, ui):
-        img = Image.new("RGB", (PANEL_W, PANEL_H), (14, 14, 18))
+        img = panel.background_image(self.rend, str(ui.get("background") or ""))
+        img = img.resize((PANEL_W * DRAW, PANEL_H * DRAW), Image.BICUBIC)
         d = ImageDraw.Draw(img)
-        d.line([(0, 202), (PANEL_W, 202)], fill=(40, 40, 48))
-        vu_on = bool(ui.get("vu", True))
+        self._box(d, 0, 202, PANEL_W, 203, (40, 40, 48))
 
         for c in range(4):
-            cx = c * COLW + COLW // 2
-            ic = self.icon_img(page["icons"][c])
-            if ic:
-                img.paste(ic, (cx - 16, 6), ic)
-            lb = self.label_img(page["labels"][c] or page["lanes"][c])
-            if lb:
-                img.paste(lb, (c * COLW + 5, 40), lb)
-            if vu_on:
-                self._draw_bar(d, cx - 16, 62, cx + 16, 198,
-                               spec_from_text(page["colors"][c]), ui, DEMO_LEVELS[c])
-            else:
-                d.rectangle([cx - 16, 62, cx + 16, 198],
-                            fill=rgb_of(ui.get("vu_bg_color", "#202020")))
+            left, cx = c * COLW, c * COLW + COLW // 2
+            self._paste_icon(img, page["icons"][c], cx - 16, 12)
+            self._paste_label(img, page["labels"][c] or page["lanes"][c], left + 5, 50)
+            lane, spec = page["lanes"][c].strip(), spec_from_text(page["colors"][c])
+            level, volume = DEMO[c]
+            if lane.startswith("hw:"):           # mixed in the device: creator and audience
+                self._draw_bar(d, left + 44, spec, ui, level * volume, volume)
+                self._draw_bar(d, left + 73, spec, ui, level, 1.0)
+            elif lane:                           # a program: one pair
+                self._draw_bar(d, cx - 1, spec, ui, level, volume)
 
-        for c in range(4):
-            act = page["buttons"][c]
-            x0, x1 = c * COLW + 8, c * COLW + COLW - 8
-            empty = is_noop(act)
-            d.rounded_rectangle([x0, 206, x1, 262], radius=6,
-                                fill=(30, 30, 36) if empty else (44, 44, 54),
-                                outline=(70, 70, 84))
+            empty = is_noop(page["buttons"][c])
+            d.rounded_rectangle([v * DRAW for v in (left + 8, 206, left + COLW - 8, 262)],
+                                radius=6 * DRAW, fill=(30, 30, 36) if empty else (44, 44, 54),
+                                outline=(70, 70, 84), width=DRAW)
             if not empty:
-                cx = c * COLW + COLW // 2
-                bic = self.icon_img(page["button_icons"][c])
-                if bic:
-                    img.paste(bic, (cx - 16, 210), bic)
-                blb = self.label_img(page["button_labels"][c])
-                if blb:
-                    img.paste(blb, (c * COLW + 5, 242), blb)
+                self._paste_icon(img, page["button_icons"][c], cx - 16, 210)
+                self._paste_label(img, page["button_labels"][c], left + 5, 242)
 
-        try:
-            b = max(0, min(100, int(ui.get("brightness", 80)))) / 100.0
-        except Exception:
-            b = 0.8
-        if b < 1.0:
-            img = Image.eval(img, lambda px: int(px * b))
-        return img.resize((int(PANEL_W * SCALE), int(PANEL_H * SCALE)), Image.NEAREST)
+        return img.resize((int(PANEL_W * SCALE), int(PANEL_H * SCALE)), Image.LANCZOS)
 
     # ------------------------------------------------------------ state sync
 
@@ -851,16 +757,6 @@ class ConfigUI:
         out = {}
         for k, var in self.ui_vars.items():
             val = var.get()
-            if k in ("vu_gain", "vu_release"):
-                try:
-                    val = float(val)
-                except Exception:
-                    pass
-            elif k == "vu_band_from":
-                try:
-                    val = int(float(val))
-                except Exception:
-                    pass
             out[k] = val
         return out
 

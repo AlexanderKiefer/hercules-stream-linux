@@ -27,7 +27,7 @@ creates one PipeWire output per mixer track and moves your programs to the right
 
 ## What does not work yet
 
-- **Display:** brightness cannot be set yet.
+- **Display brightness:** set with the button on the back of the device (three steps), not by the software.
 - Tested on SteamOS only. Other distributions with PipeWire should work, reports are welcome.
 
 ## Setup

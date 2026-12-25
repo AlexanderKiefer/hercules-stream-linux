@@ -13,7 +13,8 @@ The device mixes 8 tracks itself into two mixes: **creator** (what you hear) and
 stream). Its Creator/Audience button selects which mix the knobs change and which one the headphones
 play. The host only assigns tracks to knobs.
 
-- **Tracks:** 0 microphone, 1 line in, 2 optical, 3 system, 4 game, 5 chat, 6 music, 7 aux; 9 = none.
+- **Tracks:** 0 microphone, 1 line in, 2 optical, 3 system, 4 game, 5 chat, 6 music, 7 aux; 8 = supplied by the PC (a program), 9 = unused knob: the
+  device then draws neither icon, label nor bars above it.
 - **Levels in the telemetry:** 8 × f32 (0..10000) at byte 16 (creator) and byte 48 (audience).
 - **Assignment:** op-0x05 type 2, bytes 20–23 = track per knob (`Transport.assign_tracks`), sent at
   start and on a page change.
@@ -45,8 +46,10 @@ Creator/audience and link work inside the device without any command from the ho
 - **op 0x04 type 2:** gain in dB (float, byte 28) for the bits in byte 24. Not used here.
 - **op 0x06 type 1:** button LEDs: bytes 16 / 20 / 24 = mask / normal / muted. Bits 0–3 = action buttons,
   16 = speaker. Bit 15 is set by the Windows app at start, meaning unknown.
-- **op 0x05 type 0x20 / 0x40:** level (bytes 60, 64: 0..100) and volume mark (byte 68: 0..10000) per knob,
-  sent by the Windows app. Not used here.
+- **op 0x05 type 0x20:** level of a knob whose sound is not a device track: byte 16 = knob, 40 = mix (the
+  Windows app only sends 1), 60 / 64 = left / right, 0..100. Sent about every 90 ms by the Windows app.
+  Here -60..0 dB is mapped to 0..100; the scale of the Windows app is unknown.
+- **op 0x05 type 0x40:** volume mark of such a knob, byte 68: 0..10000.
 
 ## Display
 

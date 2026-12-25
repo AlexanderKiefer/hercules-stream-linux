@@ -36,36 +36,13 @@ verbose         = false  # log each action
 # ---------------------------------------------------------------------------
 
 # [ui] and all per-page icons/labels/colors fields are optional. The display uses
-# background, icons, labels, colors, vu_bg_color and vu_cap_color. brightness and the other vu_ and
-# LED keys have no effect on the device yet.
+# background, icons, labels, colors, vu_bg_color and vu_cap_color.
 [ui]
-stereo_as_one  = true   # left and right level look like one bar (the thin gap is filled)
 background     = "#101018"  # display background: a color or the path of a picture (480x272)
-brightness     = 80     # panel backlight 0..100 at startup (no effect yet)
 check_updates  = false   # AppImage only: on startup check GitHub for a newer release and notify
                         # (the tray's "Check for updates automatically" toggles this too)
-# Live VU bars (READ-ONLY metering via parec): bar k always meters lane k's OWN audio —
-# app lanes meter that app's stream (--monitor-stream), "default" lanes meter the default
-# output (@DEFAULT_MONITOR@). Meters follow apps as their streams come and go.
-vu             = true
-vu_gain        = 1.5
-vu_release     = 0.45   # bar-body fall smoothing per frame: 0 = raw peak (snappiest), 0.95 = very slow
-vu_scale       = true   # scale the bar by the lane's volume (full signal tops out AT the volume
-                        # level, muted lane = no bar — like the vendor UI); false = absolute level
-# VU bar color model (positions are % of the FULL bar, not of the current level):
-# the top of every bar is the clip zone (size fixed by the device at ~13%), below it the
-# warning band, below that the lane's own color/gradient from per-page `colors`.
-vu_clip_color  = "#ff0000"  # clip zone color (the top ~13%)
-vu_band_color  = "orange"   # warning band color
-vu_band_from   = 75         # warning band starts at this % of the full bar (up to the clip
-                            # zone; 100 = no band). 75 = a thin orange band just under the
-                            # firmware-fixed clip zone (top ~13%), so orange only shows on a
-                            # loud peak; lower it to warn earlier (30 = the upper ~70% warns)
-
-vu_cap_color   = "#ffffff"  # peak-cap marker (the device fades its falling trail to black)
-vu_bg_color    = "#202020"  # bar background
-mute_blink     = true  # true: muted lane -> its button LED blinks (op30 state 2)
-element_passes = 2      # icon/label repaint passes per page switch (isoc is fire-and-forget)
+vu_cap_color   = "#ffffff"  # marker on the level bars
+vu_bg_color    = "#202020"  # level bars: background
 tray           = true   # system-tray icon: config quick-open, start-at-login toggle, quit
                         # (needs python dbus-next — bundled in the AppImage; repo runs:
                         # pacman -S python-dbus-next / pip install dbus-next)

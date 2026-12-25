@@ -146,7 +146,8 @@ CREATOR_OFF, AUDIENCE_OFF, N_TRACKS = 16, 48, 8
 HW_TRACKS = {"mic": 0, "linein": 1, "optical": 2, "system": 3, "game": 4, "chat": 5, "music": 6, "aux": 7}
 HW_LABELS = {"mic": "XLR-Mikrofon", "linein": "Line In", "optical": "Optisch", "system": "System", "game": "Spiel",
              "chat": "Chat", "music": "Musik", "aux": "Aux"}
-TRACK_NONE = 9                   # "no device track on this knob" (value the Windows app sends)
+TRACK_HOST = 8                   # the PC supplies level and volume (a program, like Discord on Windows)
+TRACK_NONE = 9                   # unused knob: the device draws nothing above it
 MIC_SOURCE = "Hercules_XLR_Pure"
 # Streams the daemon moves to a track output: (sink track, lane match), first hit wins.
 ROUTES_DEFAULT = {"chat": "Discord", "game": "game"}
@@ -177,8 +178,9 @@ def unmapped_bytes(f):
 
 
 def lane_tracks(lanes):
-    """Device track per knob for one page; lanes driven by the host get TRACK_NONE."""
-    return bytes(HW_TRACKS.get(hw_track(m), TRACK_NONE) for m in (list(lanes) + [""] * 4)[:4])
+    """Device track per knob for one page; TRACK_HOST for programs, TRACK_NONE for unused knobs."""
+    return bytes(HW_TRACKS.get(hw_track(m), TRACK_NONE if not m or is_hw(m) else TRACK_HOST)
+                 for m in (list(lanes) + [""] * 4)[:4])
 
 
 def hw_track(lane):
@@ -738,11 +740,11 @@ class _StatusAnzeige(_th.Thread):
     @staticmethod
     def _balken(v, n):
         if v is None:
-            return "-" * n
+            return " " * n
         import math
         db = 20 * math.log10(v) if v > 0 else -99
         k = max(0, min(n, int(round((db + 60) / 60.0 * n))))
-        return "#" * k + "." * (n - k)
+        return "█" * k + "░" * (n - k)
 
     def _zeichnen(self):
         with self.lock:
@@ -753,29 +755,36 @@ class _StatusAnzeige(_th.Thread):
             seite = d.pages[d.page].get("name", d.page + 1) if d.pages else "-"
             z.append("Hercules Stream 200 XLR   Seite: %s (%d/%d)" % (seite, d.page + 1, max(1, len(d.pages))))
             z.append("-" * 72)
-            z.append("Feld Spur           Lautstärke   Pegel (-60..0 dB)       Zustand")
+            z.append("Regler           Lautstärke                Pegel")
+            namen = list((d.pages[d.page].get("labels") if d.pages else None) or []) + [""] * 4
             for i in range(4):
                 m = self.lanes[i] if i < len(self.lanes) else ""
                 s = self.zust[i] if i < len(self.zust) else None
                 peg = self._balken(self.pegel.wert(i), 22)
+                stumm = bool(s and s.get("muted"))
+                name = (namen[i] or HW_LABELS.get(hw_track(m), m) if m else "")[:12]
                 if not m:
                     z.append(" %d   (nicht belegt)" % (i + 1))
                 elif is_hw(m):
                     t = hw_track(m)
                     lv = d.levels
-                    txt = ("C%3d%% A%3d%%" % (lv[0][HW_TRACKS[t]], lv[1][HW_TRACKS[t]])
+                    txt = ("hören %3d%%  Stream %3d%%" % (lv[0][HW_TRACKS[t]], lv[1][HW_TRACKS[t]])
                            if t and lv else "-")
-                    z.append(" %d   %-14s %-11s [%s] %s" % (
-                        i + 1, HW_LABELS.get(t, m)[:14], txt, peg,
-                        "unbekannte Spur" if not t else "STUMM" if s and s.get("muted") else ""))
+                    stumm = stumm or bool(t and d.mutes and d.mutes.lane(HW_TRACKS[t]))
+                    z.append(" %d %-13s %-24s  %s" % (
+                        i + 1, name, txt,
+                        "unbekannte Spur" if not t else "STUMM" if stumm else peg))
                 elif s is None or (s.get("dev") is None and s.get("si") is None):
-                    z.append(" %d   %-14s   -         [%s] nicht gefunden" % (i + 1, m[:14], peg))
+                    z.append(" %d %-13s %-24s  läuft gerade nicht" % (i + 1, name, "-"))
                 else:
                     pct = max(0, min(100, int(s.get("pct") or 0)))
-                    z.append(" %d   %-14s %4d%%       [%s] %s" % (
-                        i + 1, m[:14], pct, peg, "STUMM" if s.get("muted") else ""))
+                    z.append(" %d %-13s %-24s  %s" % (
+                        i + 1, name, "      %3d%%" % pct, "STUMM" if stumm else peg))
             z.append("-" * 72)
-            z.append("Tasten: " + " | ".join("%d %s" % (i + 1, t or "-") for i, t in enumerate(d._page_buttons())))
+            texte = list((d.pages[d.page].get("button_labels") if d.pages else None) or []) + [""] * 4
+            z.append("Tasten: " + " | ".join(
+                "%d %s" % (i + 1, "-" if t in ("", "none", None) else texte[i] or t)
+                for i, t in enumerate(d._page_buttons())))
             z.append("Letzte Eingabe: " + self.letzte)
             breite = max(20, _shutil.get_terminal_size((100, 24)).columns - 1)
             out = []
@@ -1010,6 +1019,7 @@ class _StummWaechter(_th.Thread):
         super().__init__(daemon=True)
         self.dmn, self.dbg = dmn, dbg
         self.stand = None
+        self.marks = [None] * N_LANES       # volume 0..100 of the lanes the device does not mix
         self.mikro = None
         self.neu = _th.Event()
         self.ende = _th.Event()
@@ -1021,8 +1031,12 @@ class _StummWaechter(_th.Thread):
                   for b in self.dmn._page_buttons()]
         snap = audio.audio_snapshot() if any(m and not is_hw(m) for m in lanes) else None
         z = {m: hw_state(m) if is_hw(m) else audio.lane_state(m, snap) for m in set(lanes) if m}
+        vol = z
         z = tuple(bool((z.get(m) or {}).get("muted")) for m in lanes)
         self.mikro = hw_state("hw:mic")["muted"]
+        self.marks = [None if not m or is_hw(m) else
+                      max(0, min(100, int((vol.get(m) or {}).get("pct") or 0)))
+                      for m in lanes[:N_LANES]]
         self.stand = (page, z[:N_LANES], z[N_LANES:])
 
     def _hoeren(self):
@@ -1057,6 +1071,49 @@ class _StummWaechter(_th.Thread):
                 self.proc.terminate()
         except Exception:
             pass
+
+
+class _LaneMeter(_th.Thread):
+    """Measures the lanes the device does not mix (programs, default output) for the display.
+    Only reads audio. `values()` never blocks; pactl and parec are handled in this thread."""
+
+    def __init__(self, dmn, dbg):
+        super().__init__(daemon=True)
+        self.dmn, self.dbg = dmn, dbg
+        self.meter = _Pegelmesser()
+        self.lanes = None
+        self.neu = _th.Event()
+        self.ende = _th.Event()
+
+    @staticmethod
+    def scale(v):
+        """Peak 0..1 -> bar 0..100, -60..0 dB."""
+        import math
+        return max(0, min(100, round((20 * math.log10(v) + 60) / 0.6))) if v and v > 0 else 0
+
+    def values(self, muted):
+        """Bar per knob; None for device tracks and unused knobs."""
+        now = list(self.dmn._lanes())
+        fresh = now == self.lanes             # else still measuring the previous page
+        return [None if not m or is_hw(m) else
+                self.scale(self.meter.wert(i)) if fresh and not muted[i] else 0
+                for i, m in enumerate(now)]
+
+    def run(self):
+        while not self.ende.is_set():
+            self.neu.clear()
+            lanes = list(self.dmn._lanes())
+            try:
+                self.meter.setzen(["" if is_hw(m) else m for m in lanes])
+                self.lanes = lanes
+            except Exception as e:
+                self.dbg.log("LEVEL error: %s", e)
+            self.neu.wait(1.5)                # programs come and go
+        self.meter.stop()
+
+    def stop(self):
+        self.ende.set()
+        self.neu.set()
 
 
 def _publish(path, state):
@@ -1190,6 +1247,11 @@ def _session(cfg, tr, dbg, panel=None):
     dmn.mutes = _mutes.Mutes(dbg.log)
     _stumm = _StummWaechter(dmn, dbg)
     _stumm.start()
+    _meter = levels = None
+    if panel:
+        import panel as _panel
+        _meter, levels = _LaneMeter(dmn, dbg), _panel.Levels(dbg.log)
+        _meter.start()
     raw, debug_raw = None, 2000                 # log at most this many changes per session
     state = new_state(cps, dial_step)
     state["sign"] = -1 if s200.get("invert_dials", False) else 1
@@ -1207,13 +1269,16 @@ def _session(cfg, tr, dbg, panel=None):
             if shown != dmn.page:
                 if panel:
                     seq = panel.show(tr, dmn.page, seq)
+                    levels.reset()
+                    bars = [None] * N_LANES      # nothing left over from the previous page
+                    _meter.neu.set()
                 shown, muted = dmn.page, OPEN_LANES
                 _stumm.neu.set()
             if _stumm.mikro is not None:
                 dmn.mutes.follow_mic(_stumm.mikro)
             st = _stumm.stand
             if st and st[0] == shown:
-                now_muted = tuple(m or (t != TRACK_NONE and dmn.mutes.lane(t))
+                now_muted = tuple(m or (t < TRACK_HOST and dmn.mutes.lane(t))
                                   for m, t in zip(st[1], tracks))
                 if panel and now_muted != muted:
                     seq = panel.mark(tr, shown, muted, now_muted, seq)
@@ -1225,6 +1290,11 @@ def _session(cfg, tr, dbg, panel=None):
                 dmn.mutes.light(_mutes.LED_SPEAKER,
                                 _mutes.LED_SPEAKER if dmn.mutes.mask == _mutes.ALL else 0, 0)
             seq = dmn.mutes.pump(tr, seq, next_seq)
+            if levels and n_poll % 4 == 3:
+                bars = _meter.values(muted)
+            if levels and panel.ok:
+                marks = _stumm.marks if st and st[0] == shown else [None] * N_LANES
+                seq = levels.send(tr, bars, seq, marks)
             frame = tr.poll(seq)
             seq = next_seq(seq)
             n_poll += 1
@@ -1268,6 +1338,9 @@ def _session(cfg, tr, dbg, panel=None):
         _halter.stop()
         _zuordner.stop()
         _stumm.stop()
+        if _meter:
+            _meter.stop()
+            _meter.join(2)                       # no parec may outlive the session
         if _status:
             _status.stop()
         worker.q.put(None)                       # stop the worker thread
@@ -1434,7 +1507,7 @@ def selftest(_args=None):
         routed_ok = calls == [("move-sink-input", "1", "Hercules_Chat"),
                               ("move-sink-input", "3", "Hercules_Game")]
         tracks_ok = (lane_tracks(["hw:mic", "hw:system", "hw:chat", "hw:game"]) == bytes([0, 3, 5, 4])
-                     and lane_tracks(["spotify", ""]) == bytes([9] * 4))
+                     and lane_tracks(["spotify", ""]) == bytes([8, 9, 9, 9]))
         mutes_ok = mutes == [("mute", "mic:Hercules_XLR_Pure"),
                              ("button", "cmd:pactl set-sink-mute Hercules_Chat toggle")]
         if routed_ok and tracks_ok and mutes_ok:

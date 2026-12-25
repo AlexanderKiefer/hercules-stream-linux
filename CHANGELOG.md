@@ -26,7 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   device (`mute:all`). The button LEDs show what is muted.
 - **Muting the microphone also mutes it inside the device**, in both mixes.
 - New lane `hw:optical`.
-- `[ui] stereo_as_one` (default on) makes the left and right level look like one bar.
+- **Editor:** the preview is smooth and shows the bars like the device does. Settings without any
+  effect and the scroll bars are gone.
+- **Level bars for programs** (browser, media player, default output) on the display.
 - **The Stream 200 XLR can be unplugged and plugged back in** while the program runs, and the program
   can start without it. The tray icon is now available for it too.
 - **Stream 200 XLR: the four knobs drive the mixer inside the device.** New `hw:<track>` lanes
