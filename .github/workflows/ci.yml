@@ -16,7 +16,7 @@ jobs:
       - name: Install deps
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libusb-1.0-0
+          sudo apt-get install -y -qq libusb-1.0-0 librsvg2-bin
           python -m pip install --upgrade pip
           pip install "pyusb>=1.2" pillow dbus-next
       - name: Offline selftests (no hardware)

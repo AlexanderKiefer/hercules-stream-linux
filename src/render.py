@@ -86,11 +86,12 @@ class Renderer:
         import tempfile
         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as t:
             tmp = t.name
-        subprocess.run(["rsvg-convert", "-w", str(w), "-h", str(h), path, "-o", tmp],
-                       check=True, capture_output=True)
-        im = self.Image.open(tmp).convert("RGBA")
-        os.unlink(tmp)
-        return im
+        try:
+            subprocess.run(["rsvg-convert", "-w", str(w), "-h", str(h), path, "-o", tmp],
+                           check=True, capture_output=True)
+            return self.Image.open(tmp).convert("RGBA")
+        finally:
+            os.unlink(tmp)
 
     def icon_rgba(self, name):
         """name/path -> 32x32 RGBA image (times scale); '' or unresolvable -> fully transparent (clears the
@@ -102,10 +103,15 @@ class Renderer:
                   ("file" if os.path.sep in name else "name", name))
         if path is None:
             return canvas
-        if path.lower().endswith(".svg"):
-            im = self._rasterize_svg(path, *self.icon_size)
-        else:
-            im = self.Image.open(path).convert("RGBA")
+        try:
+            if path.lower().endswith(".svg"):
+                im = self._rasterize_svg(path, *self.icon_size)
+            else:
+                im = self.Image.open(path).convert("RGBA")
+        except Exception as e:               # one bad picture must not switch the display off
+            print("  (icon %r not usable: %s)" % (name, e))
+            return canvas
+        if not path.lower().endswith(".svg"):
             im.thumbnail(self.icon_size)
             grow = min(self.scale, self.icon_size[0] / im.width, self.icon_size[1] / im.height)
             if grow > 1:                     # small pictures keep their size on the panel

@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   profiles start as a copy.
 - **Language:** English (default) or German for the editor, tray menu and terminal, chosen in the editor.
 - **About** page with version, links and licences; the editor window has the program icon.
+- An icon that cannot be read, or a missing `rsvg-convert`, leaves only that icon empty.
 - **Apply & Restart** also works for an unpacked AppImage, and keeps the terminal and `--debug`.
 - **Editor:** the preview is smooth and shows the bars like the device does. Settings without any
   effect and the scroll bars are gone.
