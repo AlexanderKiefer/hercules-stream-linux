@@ -92,6 +92,15 @@ updates no longer replace it.
 Start with `--debug` and look at the newest log in `~/.local/state/hercules-stream/` (source checkout:
 `logs/`). Please include it when you open an issue.
 
+## Why this project exists
+
+I used to stream with two PCs, because there was no Linux software for the Stream 200 XLR. In daily use
+that caused too much trouble: changing cables all the time, ground noise on the AUX connection and
+problems with TOSLINK. So I wanted a Linux version of my own.
+
+While researching I found [hercules-stream-linux](https://github.com/cont1nuity/hercules-stream-linux) by
+cont1nuity. It did not fully support the Stream 200 XLR, but it was a very good base to build on. Thank you!
+
 ## Credits and license
 
 Based on [hercules-stream-linux](https://github.com/cont1nuity/hercules-stream-linux) by cont1nuity,
