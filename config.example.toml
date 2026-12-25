@@ -35,10 +35,12 @@ verbose         = false  # log each action
 #   none           do nothing
 # ---------------------------------------------------------------------------
 
-# [ui] and all per-page icons/labels/colors fields are optional. The panel display is not driven
-# yet, so apart from tray and check_updates they only affect the config editor's preview.
+# [ui] and all per-page icons/labels/colors fields are optional. The display uses
+# background, icons, labels, colors, vu_bg_color and vu_cap_color. brightness and the other vu_ and
+# LED keys have no effect on the device yet.
 [ui]
-brightness     = 80     # panel backlight 0..100 at startup (op31; 0 powers the panel OFF)
+background     = "#101018"  # display background: a color or the path of a picture (480x272)
+brightness     = 80     # panel backlight 0..100 at startup (no effect yet)
 check_updates  = false   # AppImage only: on startup check GitHub for a newer release and notify
                         # (the tray's "Check for updates automatically" toggles this too)
 # Live VU bars (READ-ONLY metering via parec): bar k always meters lane k's OWN audio —
@@ -75,7 +77,7 @@ name  = "Main"
 # mute:hw:mic mutes only the Discord source (Hercules_XLR_Pure), not the monitoring.
 lanes = ["hw:mic", "hw:system", "hw:chat", "hw:game"]    # encoders 1..4
 buttons = ["mute:hw:mic", "mute:hw:system", "mute:hw:chat", "mute:hw:game"]
-# ui.py display fields (optional): icon = a name from the icons/ folder ("music" finds
+# display fields (optional): icon = a name from the icons/ folder ("music" finds
 # icons/music.svg) OR an explicit file path for custom icons ("~/Pictures/me.png",
 # "/opt/art/cat.svg" — abs/~/$VAR/repo-relative). See icons/README.md. "" clears the slot.
 # labels default to the lane strings.

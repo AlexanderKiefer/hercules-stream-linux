@@ -9,8 +9,9 @@ and runtime: [../docs/RUNTIME.md](../docs/RUNTIME.md).
 | `stream200.py` | USB transport, telemetry, control map, daemon, stream routing, console status. |
 | `xlr_source.py` | Microphone source and one output per device track. |
 | `audio.py` | `pactl` backend: streams, volume, mute, button actions. |
-| `sm200.py` | Builds panel display frames (not used by the daemon yet). |
-| `render.py` | Icons and labels as pixels, colour names. |
+| `panel.py` | Draws the display: background, icons, labels, bar colours. |
+| `sm200.py` | Splits display data into USB frames. |
+| `render.py` | Icons and labels as pixels, colour names (display and editor). |
 | `configui.py` | Config editor (Tkinter). |
 | `tray.py` | Tray icon, autostart, updates (separate process). |
 | `firstrun.py` | Checks at start: tools, udev rule, config. |

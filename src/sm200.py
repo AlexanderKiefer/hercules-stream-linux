@@ -1,19 +1,6 @@
 #!/usr/bin/env python3
-"""sm200.py — Stream 200 XLR bulk-OUT DISPLAY frame builder: construct the device's LCD wire
-frames from INTENT (for the panel, which the daemon does not drive yet).
-
-STATUS: intended work-in-progress — KEEP (paired with src/stream200.py). Deliberately retained
-for hardware bring-up; not dead/speculative code.
-
-⚠ SCOPE — framing only, payload opaque. This builds the *framing / transport* layer — the
-op-0x07 graphic-element chunked upload and the op-0x08 image / control frames — whose grammar is
-WIRE-CONFIRMED against the capture (dev/docs/STREAM200-XLR-USB-FINDINGS.md, "Bulk-OUT display
-serializer (A1′)" + the Phase-0 byte-check, 2026-06-15). The PAYLOAD bytes (element bitmaps, the
-op-0x08 background pixel codec, per-field screen/LED/VU semantics) are NOT decoded and are taken
-here as OPAQUE input — exactly the hardware-gated part (A2 / Track B). So sm200 reframes given
-payload bytes byte-identically to the device; it does NOT yet synthesise pixels. (Project rule
-"Don't guess protocol bytes": every byte below is either intent-built from the confirmed grammar
-or a capture constant — `__main__` proves it reproduces all 508 captured display frames exactly.)
+"""sm200.py — splits Stream 200 XLR display data into USB frames. panel.py builds the data
+(pictures, palettes) and sends the frames; `__main__` checks them, against a capture if present.
 
 Wire format (NO CRC anywhere; bulk transport already guarantees
 delivery + retransmit, and every display frame is an explicit request→IN-ack pair):
@@ -29,11 +16,12 @@ delivery + retransmit, and every display frame is an explicit request→IN-ack p
 
   op-0x07 graphic element: total ∈ {944, 2048}; off12 = (mix<8 ? 6:5) for the 944-class /
       (mix<8 ? 10:9) for the 2048-class; off16 = lane = mix % 8. seq is PER-ELEMENT (all of an
-      element's chunks share it). Dual-mix: each element is shipped once per mix — host mixes
-      0..7, audience = host+8; off12 carries the host/audience select.
+      element's chunks share it). `mix` 0..3 = knob row, 8..11 = button
+      row (the names host/audience below are historical); off12 carries that select.
   op-0x08 image: a full 480×272 background = 0x20200 B, off12 = 9, header 0x28, chunked
       2008·n + 1064. seq is PER-CHUNK here (each frame advances the rolling counter). A header-only
-      "end of image" terminator follows: off12 = 0x23, off20 = 0x20200, off32 = 8. Other header-only
+      "end of image" terminator follows: off12 = 0x23, off20 = 0x20200, off32 = 8
+      (10 and 12 in the start-up capture, which panel.py uses). Other header-only
       op-0x08 frames (off12 = 3 / 0x210 …) are device-state/screen frames whose per-field SEMANTICS
       are observe-and-copy (Track B) — `op8_control()` builds them faithfully without claiming meaning.
 
@@ -59,7 +47,7 @@ HDR_IMAGE   = 0x28               # op-0x08 header size (10 u32 words)
 BUFCAP = 0x800                   # builder buffer cap: reproduces 944→[944], 2048→[2016,32],
                                  # image→[2008·n,1064] exactly (chunk = min(rem, BUFCAP-header))
 ELEM_SIZES = (944, 2048)         # the only two op-0x07 element classes on the wire
-IMAGE_BYTES = 0x20200            # op-0x08 background payload (full panel; pixel codec undecoded)
+IMAGE_BYTES = 0x20200            # op-0x08 background payload (palette + full panel)
 MIX_AUDIENCE_BASE = 8            # dual-mix: host mix 0..7, audience = host+8; off16 = mix % 8
 IMG_END_OFF12 = 0x23             # op-0x08 "end of image" terminator type (off20 = image size)
 
@@ -105,7 +93,7 @@ def _frame(op, seq, off12, off16, run, rem, chunk, hdr_size, off32=0, off36=0):
 # --------------------------------------------------------------------------- op-0x07 graphic
 def graphic_element(payload, mix, seq):
     """Ship one graphic element (a 944- or 2048-byte element bitmap) for one dual-mix source.
-    `payload` bytes are opaque here (the element-bitmap encoding is hardware-gated). All chunks
+    All chunks
     share `seq` (op-0x07 seq is per-element). Returns (frames, next_seq): 1 frame for a 944-class
     element, 2 (2016+32) for a 2048-class one. Call once per mix for dual-mix duplication."""
     total = len(payload)
@@ -123,8 +111,7 @@ def graphic_element(payload, mix, seq):
 
 # --------------------------------------------------------------------------- op-0x08 image
 def background(image, seq):
-    """Upload a full panel background (`image` must be IMAGE_BYTES; the pixel codec is NOT decoded,
-    so the bytes are opaque / observe-and-copy). off12 = 9, chunked at BUFCAP. Unlike op-0x07 each
+    """Upload a full panel background (`image` must be IMAGE_BYTES; format in panel.py). off12 = 9, chunked at BUFCAP. Unlike op-0x07 each
     chunk advances the rolling counter (op-0x08 seq is per-frame). Returns (frames, next_seq);
     follow with background_end(next_seq)."""
     if len(image) != IMAGE_BYTES:

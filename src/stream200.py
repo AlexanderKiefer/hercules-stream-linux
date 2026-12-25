@@ -21,7 +21,7 @@ Wire facts used here (all wire-confirmed 2026-06-15, NO byte is invented):
                (the vendor app's poll stream shows 254->255->1; an earlier decompile note
                claimed "skips 0x00/0xFF" but the wire disproves it — captures win)
 
-Display: not driven yet; the panel stays as the firmware left it.
+Display: panel.py draws background, icons, labels and bar colours.
 
 Subcommands:
   info      Dump the IF3 descriptors and a few telemetry polls (read-only).
@@ -371,7 +371,9 @@ class Transport:
                 return d
         return None
 
-    def open(self):
+    def open(self, panel=None):
+        """Claim the device and send the start-up configuration; `panel` draws its background
+        first, in the order the Windows app uses."""
         dev = self._open_handle()
         if dev is None:
             raise SystemExit("Stream 200 XLR (06f8:e054/e055) not found — is it plugged in?")
@@ -420,6 +422,8 @@ class Transport:
                             self.maxout = int(ep.wMaxPacketSize)
         except Exception:
             pass
+        if panel:
+            panel.begin(self)
         self._send_mic_init()
         return self.pid
 
@@ -1012,6 +1016,13 @@ def run_daemon(cfg, cfgpath=None, debug=False, tray=None):
     _publish(state, "idle")
     icon = (tray(cfgpath, dbg, state)
             if tray and (cfg.get("ui") or {}).get("tray", True) else None)
+    try:                                         # a broken icon or font must not cost the audio
+        import panel as _panel
+        panel = _panel.Panel(cfg, dbg.log)
+    except Exception as e:
+        panel = None
+        print("Display bleibt aus: %s" % e)
+        dbg.log("PANEL unavailable: %r", e)
     first, told = True, None
     try:
         while True:
@@ -1025,7 +1036,7 @@ def run_daemon(cfg, cfgpath=None, debug=False, tray=None):
                 time.sleep(1.0)
                 continue
             try:
-                tr.open()
+                tr.open(panel)
             except (SystemExit, RuntimeError, OSError) as e:
                 tr.close()
                 if first:
@@ -1039,7 +1050,7 @@ def run_daemon(cfg, cfgpath=None, debug=False, tray=None):
             first, told = False, None
             _publish(state, "active")
             try:
-                _session(cfg, tr, dbg)
+                _session(cfg, tr, dbg, panel)
             except OSError as e:                 # usb.core.USBError: unplugged or transfer failed
                 print("\nVerbindung zum Hercules verloren (%s)." % e)
                 dbg.log("session ended: %r", e)
@@ -1056,10 +1067,10 @@ def run_daemon(cfg, cfgpath=None, debug=False, tray=None):
             icon.terminate()
 
 
-def _session(cfg, tr, dbg):
+def _session(cfg, tr, dbg, panel=None):
     """One plug-in: poll telemetry -> drive PipeWire until the device goes away (OSError) or the
     user quits (KeyboardInterrupt). The poll loop never blocks on pactl (offloaded to the
-    AudioWorker). The panel display is not driven yet."""
+    AudioWorker). The display is redrawn on start and page change (a few ms)."""
     settings = cfg.get("settings", {})
     verbose = bool(settings.get("verbose", True))
     _status_an = sys.stdout.isatty() and not os.environ.get("HERCULES_PLAIN")
@@ -1077,7 +1088,7 @@ def _session(cfg, tr, dbg):
     _xlr_source.ensure_xlr_pure()
     _sinks = _xlr_source.ensure_sinks()
     worker = audio.AudioWorker(verbose, dbg)
-    worker.start()                              # meter_factory stays None: no panel VU on 200
+    worker.start()                              # meter_factory stays None: the device meters itself
     dmn = _Daemon(cfg, worker, verbose)
 
     n_btn, n_dial = len(_mapped(BUTTON_BITS)), len(_mapped(DIAL_FIELDS))
@@ -1090,8 +1101,7 @@ def _session(cfg, tr, dbg):
     if n_btn == 0:
         print("  buttons: UNMAPPED — their telemetry bits must be filled in "
               "BUTTON_BITS (src/stream200.py) from a real device before they work.")
-    print("  panel display: not yet available (image-payload codec pending hardware). "
-          "Ctrl-C to stop.")
+    print("  Ctrl-C to stop.")
     dbg.log("STREAM200 daemon start pid=%04x pages=%d mapped_btn=%d mapped_dial=%d poll_hz=%.0f",
             pid, len(dmn.pages), n_btn, n_dial, poll_hz)
 
@@ -1103,6 +1113,7 @@ def _session(cfg, tr, dbg):
     _zuordner = _Zuordner(dict(ROUTES_DEFAULT, **(s200.get("routes") or {})), _sinks, dbg)
     _zuordner.start()
     tracks = None                               # device tracks currently on the 4 knobs
+    shown = None                                # page currently on the display
     state = new_state(cps, dial_step)
     state["sign"] = -1 if s200.get("invert_dials", False) else 1
     seq = 1
@@ -1116,6 +1127,9 @@ def _session(cfg, tr, dbg):
                 seq = tr.assign_tracks(want, seq)
                 tracks = want
                 dbg.log("TRACKS %s", list(want))
+            if panel and shown != dmn.page:
+                seq = panel.show(tr, dmn.page, seq)
+                shown = dmn.page
             frame = tr.poll(seq)
             seq = next_seq(seq)
             n_poll += 1

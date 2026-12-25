@@ -19,12 +19,13 @@ creates one PipeWire output per mixer track and moves your programs to the right
   device selects which one the knobs change and the headphones play.
 - **Automatic routing:** Discord and games go to their own output when they start.
 - **Microphone source** `Hercules_XLR_Pure`: only the XLR microphone, no game or system sound.
+- **Display:** your own background, icons, names and bar colours; the device moves the level bars.
 - Your default output is never changed by the software.
 - Unplugging and plugging the device back in, system tray icon, graphical config editor.
 
 ## What does not work yet
 
-- **Display:** the panel is not driven.
+- **Display:** brightness and the mute state are not shown or set yet.
 - **Buttons on the right side** (mute, link, page, creator, audience) cannot trigger actions. Their
   functions inside the device are not affected.
 - Tested on SteamOS only. Other distributions with PipeWire should work, reports are welcome.
@@ -67,6 +68,8 @@ Use the editor (tray icon, or `python3 src/configui.py`) or edit the file:
 - `lanes`: what the four knobs control. `hw:mic`, `hw:linein`, `hw:system`, `hw:game`, `hw:chat`,
   `hw:music`, `hw:aux` are tracks inside the device. An app name (`"spotify"`, `"vlc|mpv"`),
   `"browser"`, `"game"`, `"default"` or `"mic"` is controlled through PipeWire instead.
+- `icons`, `labels`, `colors`, `button_icons`, `button_labels`: what the display shows per page.
+  `[ui] background` is a colour or the path of a picture (480×272).
 - `buttons`: `mute:<lane>`, `page:next|prev|<n>`, `cmd:<shell>`, `none`.
 - `[stream200] routes`: which programs move to which track.
 

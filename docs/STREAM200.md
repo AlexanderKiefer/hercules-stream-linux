@@ -42,14 +42,19 @@ Audio control (knobs/buttons → PipeWire) works once the table is filled.
 
 ## Display
 
-Not driven yet. Decoded from a Windows capture, **not yet sent to a device**:
+`src/panel.py` draws it, `src/sm200.py` builds the frames. The firmware lays out icons, labels and bars
+on top of the background and moves the bars itself; its button row covers the lower edge of the picture.
+Without our elements it shows its factory set (MIC, MUSIC, CHAT, GAME).
 
-- **op 0x08, background:** 1024-byte BGRA palette + 480×272 pixels, 8 bit each.
-- **op 0x07, 2048 bytes, icon:** 1024-byte BGRA palette + 32×32 pixels, 8 bit each.
+- **op 0x08, background:** 1024-byte BGRA palette + 480×272 pixels, 8 bit each. Sent twice, between
+  control frames copied from the capture, before the audio start-up packets.
+- **op 0x07, 2048 bytes, icon:** 1024-byte BGRA palette + 32×32 pixels, 8 bit each. Alpha works.
 - **op 0x07, 944 bytes, label:** 64-byte BGRA palette (16 colours) + 110×16 pixels, 4 bit each, high
   nibble first.
 - Byte 12: 10 / 6 = icon / label of the knob row, 9 / 5 = icon / label of the button row. Byte 16 =
   position 0–3.
-- Open: bar colours (probably op 0x05 type 0x0c).
-
-`src/sm200.py` builds the frame envelopes; `python3 src/sm200.py` checks them.
+- **op 0x05 type 0x0c, bar colours:** byte 16 = position, 40 = mix (1 creator, 2 audience), then BGR0
+  colours: 44 bar background, 48 and 52 bar, 56 marker.
+- Every frame is acknowledged with op | 0x80 and the same sequence number.
+- Open: which of the two bar colours is at the top, the meaning of the control frames (op 0x06 type 2
+  with value 100 may be the brightness).

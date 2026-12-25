@@ -1,0 +1,201 @@
+"""panel.py — draws the Stream 200 XLR display from the config: background, and per page the
+icons, labels and bar colours of the four knobs and the four action buttons.
+
+The firmware lays everything out and moves the level bars itself; it only takes pictures and
+colours. Control frames are verbatim constants from a capture of the Windows app, the picture
+formats are decoded (docs/STREAM200.md). Everything is rendered up front, sending a page takes a
+few milliseconds.
+"""
+import os
+import struct
+
+import render
+import sm200
+
+# Verbatim from the capture, in this order around the two background uploads (seq is replaced).
+OPEN = "2800000001085e000000000010020000000000000000000000000000000000000000000000030000"
+END_1 = "280000000108a1000000000023000000000000000002020000000000000000000a00000000000000"
+LIGHT = "200000000106ac00000000000200000000000000000000000000000064000000"
+NEXT = "280000000108ad000000000003000000000000000000000000000000000000000000000000000000"
+END_2 = "280000000108f0000000000023000000000000000002020000000000000000000c00000000000000"
+# Bar colours, op 0x05 type 0x0c. Replaced: seq, position @16, mix @40, colours @44/48/52/56.
+BARS = ("480000000105080000000000" "0c000000" "00000000" + "00" * 16 + "04010000" "01010000"
+        "20202000" "f8248000" "f8248000" "f8fcf800" + "00" * 12)
+CREATOR, AUDIENCE = 1, 2
+N = 4
+BACKGROUND = "#101018"
+
+
+class PanelError(Exception):
+    """The device did not acknowledge a display frame."""
+
+
+def _bgr(rgb):
+    return bytes((rgb[2], rgb[1], rgb[0], 0))
+
+
+def background_bytes(im):
+    """480x272 RGB image -> 1024-byte BGRA palette + 8-bit indices."""
+    q = im.convert("RGB").quantize(256)
+    p = (q.getpalette() + [0] * 768)[:768]
+    pal = b"".join(bytes((p[i * 3 + 2], p[i * 3 + 1], p[i * 3], 255)) for i in range(256))
+    return pal + q.tobytes()
+
+
+def icon_bytes(im):
+    """32x32 RGBA image -> 1024-byte BGRA palette (entry 0 = transparent) + 8-bit indices."""
+    q = im.quantize(255, method=2)                       # 2 = FASTOCTREE, the one with alpha
+    p = (q.getpalette("RGBA") + [0] * 1020)[:1020]
+    pal = bytes(4) + b"".join(bytes((p[i + 2], p[i + 1], p[i], p[i + 3]))
+                              for i in range(0, 1020, 4))
+    alpha = im.getchannel("A").tobytes()
+    return pal + bytes(v + 1 if a else 0 for v, a in zip(q.tobytes(), alpha))
+
+
+def label_bytes(mask):
+    """110x16 coverage mask -> 64-byte palette (white, 16 alpha steps) + 4-bit indices."""
+    pal = b"".join(bytes((255, 255, 255, i * 17)) for i in range(16))
+    v = [(x + 8) // 17 for x in mask.tobytes()]
+    return pal + bytes(v[i] << 4 | v[i + 1] for i in range(0, len(v), 2))
+
+
+def bar_frame(pos, mix, low, high, track, cap):
+    b = bytearray(bytes.fromhex(BARS))
+    b[16] = pos
+    b[40] = mix
+    b[44:60] = _bgr(track) + _bgr(low) + _bgr(high) + _bgr(cap)
+    return bytes(b)
+
+
+def _four(values, default=""):
+    return (list(values or []) + [default] * N)[:N]
+
+
+class Panel:
+    """Renders at construction; `begin` and `show` send through an open Transport."""
+
+    def __init__(self, cfg, log=lambda *a: None):
+        self.log = log
+        self.ok = True
+        self.ui = cfg.get("ui") or {}
+        self.rend = render.Renderer()
+        self.back = background_bytes(self._background(self.ui.get("background") or BACKGROUND))
+        self.pages = [self._page(p) for p in cfg.get("pages") or []]
+
+    def _background(self, spec):
+        """`spec` = a colour, or the path of a picture (scaled to fill, centre kept)."""
+        from PIL import Image, ImageOps
+        size = (480, 272)
+        path = self.rend.resolve(spec) if os.path.sep in spec else None
+        if path:
+            return ImageOps.fit(Image.open(path).convert("RGB"), size)
+        try:
+            return Image.new("RGB", size, render.parse_rgb(spec))
+        except ValueError:
+            print("  (background %r not found, using a plain colour)" % spec)
+            return Image.new("RGB", size, render.parse_rgb(BACKGROUND))
+
+    def _page(self, pg):
+        """-> (elements, bars): [(payload, mix index)], [frame]."""
+        r, el, bars = self.rend, [], []
+        lanes = _four(pg.get("lanes"))
+        rows = ((_four(pg.get("icons")), _four(pg.get("labels") or lanes), 0),
+                (_four(pg.get("button_icons")), _four(pg.get("button_labels")),
+                 sm200.MIX_AUDIENCE_BASE))
+        for pos in range(N):
+            for icons, labels, base in rows:
+                el.append((icon_bytes(r.icon_rgba(icons[pos])), base + pos))
+                el.append((label_bytes(r.label_mask(labels[pos])), base + pos))
+        track = render.parse_rgb(self.ui.get("vu_bg_color", "#202020"))
+        cap = render.parse_rgb(self.ui.get("vu_cap_color", "#ffffff"))
+        for pos, c in enumerate(_four(pg.get("colors"), "blue")):
+            stops = c if isinstance(c, list) and c else [c or "blue"]
+            low, high = render.parse_rgb(stops[0]), render.parse_rgb(stops[-1])
+            for mix in (CREATOR, AUDIENCE):
+                bars.append(bar_frame(pos, mix, low, high, track, cap))
+        return el, bars
+
+    # ---- sending. Every method takes and returns the rolling seq.
+
+    def _send(self, tr, frames):
+        for f in frames:
+            tr.write(f)
+            a = tr.read_in(512)
+            if not a or len(a) < 8 or a[5] != f[5] | 0x80 or a[6] != f[6]:
+                raise PanelError("op%02x seq%d not acknowledged" % (f[5], f[6]))
+
+    def _guard(self, what, fn, tr, seq):
+        """Run `fn`; a display problem switches the display off, never the audio."""
+        if not self.ok:
+            return seq
+        try:
+            return fn(tr, seq)
+        except PanelError as e:
+            self.ok = False
+            print("Display abgeschaltet: %s (Ton und Regler laufen weiter)" % e)
+            self.log("PANEL off in %s: %s", what, e)
+            return sm200.next_seq(seq)
+
+    def begin(self, tr, seq=1):
+        """Background upload. Belongs before the audio start-up packets, like the Windows app."""
+        self.ok = True
+        return self._guard("begin", self._begin, tr, seq)
+
+    def _begin(self, tr, seq):
+        for part in (OPEN, self.back, END_1, LIGHT, NEXT, self.back, END_2):
+            if isinstance(part, str):
+                b = bytearray(bytes.fromhex(part))
+                b[6] = seq
+                frames, seq = [bytes(b)], sm200.next_seq(seq)
+            else:
+                frames, seq = sm200.background(part, seq)
+            self._send(tr, frames)
+        self.log("PANEL background sent")
+        return seq
+
+    def show(self, tr, page, seq):
+        """Icons, labels and bar colours of one page."""
+        if page >= len(self.pages):
+            return seq
+        return self._guard("show", lambda t, s: self._show(t, page, s), tr, seq)
+
+    def _show(self, tr, page, seq):
+        elements, bars = self.pages[page]
+        for payload, mix in elements:
+            frames, seq = sm200.graphic_element(payload, mix, seq)
+            self._send(tr, frames)
+        for f in bars:
+            b = bytearray(f)
+            b[6] = seq
+            self._send(tr, [bytes(b)])
+            seq = sm200.next_seq(seq)
+        self.log("PANEL page %d sent", page)
+        return seq
+
+
+def selftest(cfg):
+    """Offline: sizes, order, transparency, and that a missing ack only stops the display."""
+    class Fake:
+        def __init__(s, limit=10 ** 6): s.out, s.limit = [], limit
+        def write(s, f): s.out.append(f)
+        def read_in(s, n):
+            f = s.out[-1]
+            return (None if len(s.out) > s.limit else
+                    struct.pack("<IBBBBI", 12, 1, f[5] | 0x80, f[6], 0, 0))
+    p = Panel(cfg)
+    t = Fake()
+    seq = p.show(t, 0, p.begin(t))
+    ops = [f[5] for f in t.out]
+    ok = p.ok and ops[:137].count(8) == 136 and ops[137:].count(7) == 24 and ops.count(5) == 8
+    ok = ok and all(struct.unpack_from("<I", f)[0] == len(f) for f in t.out)
+    ok = ok and [f[16] for f in t.out if f[5] == 5] == [0, 0, 1, 1, 2, 2, 3, 3]
+    ok = ok and label_bytes(p.rend.label_mask(""))[64:] == bytes(880)
+    ok = ok and icon_bytes(p.rend.icon_rgba(""))[1024:] == bytes(1024)
+    ok = ok and all(len(e) in sm200.ELEM_SIZES for pg in p.pages for e, _ in pg[0])
+    import contextlib
+    import io
+    with contextlib.redirect_stdout(io.StringIO()):
+        p.begin(Fake(limit=5))
+    ok = ok and not p.ok and 1 <= seq <= 255
+    print("  panel: background, icons, labels, bars, missing ack: %s" % ("OK" if ok else "FAIL"))
+    return ok

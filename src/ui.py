@@ -94,6 +94,8 @@ def selftest():
                 print("  unknown device track %r on page %r" % (lane, pg.get("name")))
                 ok = False
     print("  config.example.toml: pages, colours, icons, lanes checked")
+    import panel
+    ok = panel.selftest(cfg) and ok
     ok = stream200.selftest() == 0 and ok
     print("ui selftest:", "PASS" if ok else "FAIL")
     return 0 if ok else 1

@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The update check looks at this repository, not at the original project.
 
 ### Added
+- **The display shows your configuration:** background (`[ui] background`, colour or picture), icons,
+  names and bar colours of each page. A display problem never stops the audio part.
 - **The Stream 200 XLR can be unplugged and plugged back in** while the program runs, and the program
   can start without it. The tray icon is now available for it too.
 - **Stream 200 XLR: the four knobs drive the mixer inside the device.** New `hw:<track>` lanes

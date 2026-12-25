@@ -1,7 +1,6 @@
 """Icons and labels as pixels, plus the config's colour names.
 
-Used by the config editor's preview. The Stream 200 XLR panel takes the same element sizes
-(32x32 icons, 110x16 labels), so the display driver can build on this.
+Used by panel.py (device display) and the config editor's preview.
 """
 import os
 import subprocess
@@ -13,6 +12,7 @@ W_LBL, H_LBL = 110, 16
 OPQ = 0xF << 16                  # marks a pixel as opaque (0 = transparent)
 LBL_FONT = os.path.join(FONTS, "NotoSans-SemiBold.ttf")
 LBL_SIZE = 14
+LBL_BASE = 12                    # common baseline, leaves room for g, y, Ü
 LBL_BOOST = 1.6                  # brighter glyph cores, matched to the vendor's label rendering
 
 # bar colors: per-page `colors = [...]` accepts "#rgb", "#rrggbb", or a generic name below.
@@ -26,8 +26,8 @@ NAMED_COLORS = {
 }
 
 
-def parse_color(s):
-    """'#rgb' / '#rrggbb' / bare hex / generic name -> RGB565 (LE on the wire)."""
+def parse_rgb(s):
+    """'#rgb' / '#rrggbb' / bare hex / generic name -> (r, g, b)."""
     s = str(s).strip().lower()
     if s in NAMED_COLORS:
         r, g, b = NAMED_COLORS[s]
@@ -40,6 +40,12 @@ def parse_color(s):
         else:
             raise ValueError("unknown color %r (use #rgb, #rrggbb or one of: %s)"
                              % (s, ", ".join(sorted(NAMED_COLORS))))
+    return r, g, b
+
+
+def parse_color(s):
+    """Same, as RGB565 (config editor)."""
+    r, g, b = parse_rgb(s)
     return ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
 
 
@@ -102,29 +108,31 @@ class Renderer:
         bg.paste(rgba, (0, 0), rgba)
         return bg
 
-    def icon_px(self, name):
-        """name/path -> 32x32 element pixels; '' or unresolvable -> fully transparent (clears
-        the slot)."""
+    def icon_rgba(self, name):
+        """name/path -> 32x32 RGBA image; '' or unresolvable -> fully transparent (clears the
+        slot)."""
+        canvas = self.Image.new("RGBA", (W_ICON, H_ICON), (0, 0, 0, 0))
         path = self.resolve(name) if name else None
         if name and path is None:
             print("  (icon %s %r not found — clearing slot)" %
                   ("file" if os.path.sep in name else "name", name))
         if path is None:
-            return [0] * (W_ICON * H_ICON)
+            return canvas
         if path.lower().endswith(".svg"):
             im = self._rasterize_svg(path, W_ICON, H_ICON)
         else:
             im = self.Image.open(path).convert("RGBA")
             im.thumbnail((W_ICON, H_ICON))
-        canvas = self.Image.new("RGBA", (W_ICON, H_ICON), (0, 0, 0, 0))
         canvas.paste(im, ((W_ICON - im.width) // 2, (H_ICON - im.height) // 2), im)
-        return self.to_px(self._on_black(canvas))
+        return canvas
 
-    def label_px(self, text):
-        """text -> 110x16 element pixels. Style matched to captured op36 labels (see module
-        docstring + recon/labelref/compare2.png): SemiBold 14 on black, bbox-centered,
-        luminance boost for the hinted white core, AA greys preserved."""
-        im = self.Image.new("RGB", (W_LBL, H_LBL), (0, 0, 0))
+    def icon_px(self, name):
+        """The same on black, as element pixels for the config editor."""
+        return self.to_px(self._on_black(self.icon_rgba(name)))
+
+    def label_mask(self, text):
+        """text -> 110x16 coverage mask (mode L): centred, cut to fit."""
+        im = self.Image.new("L", (W_LBL, H_LBL), 0)
         if text:
             dr = self.ImageDraw.Draw(im)
             t = text
@@ -132,12 +140,14 @@ class Renderer:
             while t and bb[2] - bb[0] > W_LBL - 4:
                 t = t[:-1]
                 bb = dr.textbbox((0, 0), t, font=self.font)
-            dr.text(((W_LBL - (bb[2] - bb[0])) / 2 - bb[0],
-                     (H_LBL - (bb[3] - bb[1])) / 2 - bb[1]),
-                    t, font=self.font, fill=(255, 255, 255))
+            dr.text((W_LBL / 2, LBL_BASE), t, font=self.font, fill=255, anchor="ms")
             if LBL_BOOST != 1.0:
                 im = im.point(lambda v: min(255, int(v * LBL_BOOST)))
-        return self.to_px(im)
+        return im
+
+    def label_px(self, text):
+        """The same as element pixels for the config editor."""
+        return self.to_px(self.label_mask(text).convert("RGB"))
 
 
 def rgb565(v):

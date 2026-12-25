@@ -103,7 +103,7 @@ A standalone GUI launched from the tray (spawned with `sys.executable`, single-i
 stderr → `<logs>/configui.err`) or run directly (`python3 src/configui.py [--config p]`). A tab
 per page edits lanes (match/icon/label/VU colour) and action buttons (a main/sub dropdown pair),
 a **Display** tab holds the `[ui]` knobs, and a **live 480×272 preview** re-renders from the
-`render.py`. The panel itself is not driven yet, so it shows only what is configured. Add/remove pages; pickers for
+`render.py`. The arrangement is approximate, the device lays the elements out itself. Add/remove pages; pickers for
 icons (built-ins + Browse) and matches (live `pactl` apps + tokens); a colour-wheel swatch.
 Saving rewrites the file from its values (comments are lost) and keeps the
 previous file as `.bak`. Bottom-row buttons: **Revert** reloads from disk; **Apply (save)**
