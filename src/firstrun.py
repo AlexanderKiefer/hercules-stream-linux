@@ -36,6 +36,8 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import ROOT
 
+TEMPLATE = os.path.join(ROOT, "config.example.toml")
+
 RULE_NAME = "99-hercules-stream.rules"
 RULE_DST = os.path.join("/etc/udev/rules.d", RULE_NAME)
 TITLE = "Hercules Stream"
@@ -249,13 +251,6 @@ def _check_tools():
     sys.exit("missing host tools: %s — %s" % (", ".join(missing), manual))
 
 
-def template_path(desc=None):
-    """Bundled default config: a detected Stream 200 XLR has its own, else the Stream 100's."""
-    return os.path.join(ROOT, "config.stream200-xlr.example.toml"
-                        if desc is not None and desc.kind == "stream200"
-                        else "config.example.toml")
-
-
 def refresh_config(cfgpath, template):
     """Update an UNEDITED config to the bundled template; never touch one the user changed.
 
@@ -293,10 +288,10 @@ def refresh_config(cfgpath, template):
     return "current" if old == new else "updated"
 
 
-def _check_config(cfgpath, desc=None):
+def _check_config(cfgpath):
     if os.path.exists(cfgpath):
         return
-    example = template_path(desc)
+    example = TEMPLATE
     if not os.path.isfile(example):
         sys.exit("missing bundled config template: %s" % example)
     # Non-interactive runs self-heal silently: a default config is harmless and the
@@ -304,7 +299,7 @@ def _check_config(cfgpath, desc=None):
     if _backend() != "none":
         if not _ask("Create config?",
                     "No config found at\n%s\n\nCreate it from the bundled default "
-                    "(Main page: system volume, mic, Discord, game)?" % cfgpath):
+                    "(Main page: microphone, system, Discord, game)?" % cfgpath):
             sys.exit("no config at %s\n  copy %s\n  there and edit lanes/icons "
                      "(icons/README.md)" % (cfgpath, example))
     d = os.path.dirname(cfgpath)
@@ -318,15 +313,14 @@ def _check_device():
     """Return the accessible device descriptor (devices.Device) if one is attached, or None when
     nothing supported is plugged in — the daemon then idles in the tray with all functionality
     off and starts the moment a device is hotplugged (no nagging dialog). sys.exit only on an
-    unresolved permission problem. The udev rule covers the whole family (e053/e054/e055), so
-    one install path serves the Stream 100 and the Stream 200 XLR."""
+    unresolved permission problem."""
     while True:
         usable, denied = _scan()
         if usable:
             return usable
         if denied is None:
             # Nothing supported is plugged in: don't nag. The daemon idles in the tray with all
-            # functionality off and brings the device up on hotplug (the supervisor in ui.py).
+            # functionality off and brings the device up on hotplug (stream200.run_daemon).
             return None
         # present but EACCES on the node
         if os.path.exists(RULE_DST):
@@ -356,13 +350,10 @@ def _check_device():
 def preflight(cfgpath):
     """All startup checks. Returns the accessible device descriptor (devices.Device), or None
     when no device is attached (the daemon idles in the tray until one is hotplugged); sys.exits
-    on an unresolved tools/config/permission problem. The caller dispatches on `desc.kind` and
-    treats None as 'no device yet'."""
+    on an unresolved tools/config/permission problem."""
     _check_tools()
-    # Detect first, so a fresh installation gets the correct device-specific template.
-    # Existing configs are never replaced. Device access checks remain unchanged.
     desc = _check_device()
-    _check_config(cfgpath, desc)
+    _check_config(cfgpath)
     return desc
 
 

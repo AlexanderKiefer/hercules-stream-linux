@@ -1,4 +1,4 @@
-name: Build Hercules Stream AppImage
+name: Build AppImage
 on:
   workflow_dispatch:
   push:
@@ -14,17 +14,17 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y curl librsvg2-bin libusb-1.0-0 zsync file
-      - name: Build versioned Stream 200 XLR AppImage
+      - name: Build versioned AppImage
         env:
           VERSION: 1.3.0-beta.2
-        run: bash packaging/build-appimage.sh "$VERSION" --enable-stream200
+        run: bash packaging/build-appimage.sh "$VERSION"
       - name: Verify bundled XLR defaults
         run: |
-          test -f build/appimage/AppDir/opt/hercules-stream/config.stream200-xlr.example.toml
-          test -f dist/Hercules-Stream-Linux-1.3.0-beta.2-x86_64.AppImage
+          test -f build/appimage/AppDir/opt/hercules-stream/config.example.toml
+          test -f dist/Hercules-Stream-200-XLR-Linux-1.3.0-beta.2-x86_64.AppImage
       - uses: actions/upload-artifact@v4
         with:
-          name: Hercules-Stream-Linux-1.3.0-beta.2-x86_64
+          name: Hercules-Stream-200-XLR-Linux-1.3.0-beta.2-x86_64
           path: dist/*.AppImage
           if-no-files-found: error
           retention-days: 30

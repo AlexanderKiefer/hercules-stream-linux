@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Start the Hercules Stream daemon (display + encoders/buttons -> PipeWire).
+# Start the daemon.
 #
 #   ./start.sh                 # uses ./config.toml
-#   ./start.sh --debug         # + device-level I/O trace -> logs/ui-debug.log
+#   ./start.sh --debug         # + device-level I/O trace -> logs/
 #   ./start.sh -c other.toml   # alternative config
 #
 # First-time setup: ./setup.sh (venv + udev rule), then copy config.example.toml to

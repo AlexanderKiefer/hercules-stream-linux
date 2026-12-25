@@ -4,8 +4,8 @@
 Standalone GUI for editing config.toml: per-page lanes (match / icon / label / VU
 colour) and action buttons, plus the [ui] display knobs, with a LIVE 480x272 panel
 preview on the right. The preview reuses the daemon's own render path — real icon &
-label bitmaps (ui.Renderer + codec_element.render) and the real named-colour palette
-(ui.parse_color) — so icons/labels/colours match the device exactly.
+label bitmaps (render.Renderer) and the real named-colour palette
+(render.parse_color) — so icons/labels/colours match the device exactly.
 
 Caveat: there are NO host-side screen-position constants (the firmware hardcodes where
 each element lands on the 480x272 panel), so the *arrangement* below is an approximation
@@ -35,9 +35,8 @@ except ImportError:                                        # <3.11 source instal
         _toml = None
 
 from PIL import Image, ImageDraw, ImageTk                  # noqa: E402
-import codec_element as ce                                 # noqa: E402
 import daemonctl                                            # noqa: E402
-from ui import Renderer, parse_color                        # noqa: E402
+from render import Renderer, parse_color, rgb565, to_image    # noqa: E402
 from paths import ROOT                                      # noqa: E402
 try:
     from paths import config_path
@@ -47,16 +46,17 @@ except Exception:                                          # pragma: no cover
 PANEL_W, PANEL_H = 480, 272
 SCALE = 1.3                                                # preview zoom
 COLW = PANEL_W // 4
-CLIP_FRAC = 16.0 / 121.0                                   # firmware-fixed clip-zone share (= ui.CLIP_TOP)
+CLIP_FRAC = 16.0 / 121.0                                   # firmware-fixed clip-zone share
 
 COLOR_NAMES = ["red", "orange", "amber", "yellow", "lime", "green", "teal", "cyan",
                "blue", "purple", "violet", "magenta", "pink", "discord", "white", "grey"]
-SPECIAL_MATCHES = ["default", "master", "mic", "browser", "game"]
+SPECIAL_MATCHES = ["hw:mic", "hw:system", "hw:chat", "hw:game", "hw:music", "hw:aux", "hw:linein",
+                   "default", "master", "mic", "browser", "game"]
 PAGE_ARGS = ["next", "prev", "1", "2", "3", "4"]
 ACTION_SCHEMES = ["mute", "cmd", "page", "none"]
 
 # The 200 XLR's MAIN area (4 dials + 4 action buttons) is configured per page in the page tabs,
-# exactly like the Stream 100. Only the RIGHT-SIDE additions are configured here: 5 buttons + the
+# like the panel shows them. Only the RIGHT-SIDE additions are configured here: 5 buttons + the
 # headphone dial. They are fixed, labelled controls, so the editor shows them by name and you set
 # only what each DOES (a button -> an action, the headset -> an audio lane). The telemetry
 # byte/bit/offset is a hardware fact baked into src/stream200.py (BUTTON_BITS/DIAL_FIELDS), never
@@ -196,8 +196,8 @@ def match_candidates():
     vals = list(SPECIAL_MATCHES)
     low = {v for v in vals}
     try:
-        import stream100
-        for si in stream100.sink_inputs():
+        import audio
+        for si in audio.sink_inputs():
             for k in ("app", "binary"):
                 v = (si.get(k) or "").strip()
                 if v and v.lower() not in low:
@@ -216,7 +216,7 @@ def rgb_of(spec):
         v565 = parse_color(spec)
     except Exception:
         v565 = parse_color("grey")
-    return ce.rgb565(0xF0000 | v565)
+    return rgb565(0xF0000 | v565)
 
 
 def hex_of(spec):
@@ -236,7 +236,7 @@ def lerp_stops(stops, t):
 
 
 def elem_image(px, w, h):
-    rgb = ce.render(px, w, h).convert("RGB")
+    rgb = to_image(px, w, h).convert("RGB")
     mask = Image.new("L", (w, h))
     mask.putdata([255 if v else 0 for v in px])
     rgb.putalpha(mask)
@@ -341,6 +341,9 @@ def _emit_table(name, d, aot=False):
     for k, v in _aot_items(d):
         for item in v:
             out += _emit_aot_item("%s.%s" % (name, k), item)
+    for k, v in d.items():                   # nested tables, e.g. [stream200.routes]
+        if isinstance(v, dict):
+            out += _emit_table("%s.%s" % (name, k), v)
     return out
 
 
@@ -389,7 +392,6 @@ class ConfigUI:
         self.path = path
         self.cfg.setdefault("ui", {})
         self.cfg.setdefault("pages", [])
-        self._had_s200 = "stream200" in self.cfg      # keep the section if it was on disk
         self._rend = None
         self._pending = None
         self._preview_imgtk = None
@@ -645,47 +647,11 @@ class ConfigUI:
                   "the firmware-fixed top ~13% (starts ~87%) — not adjustable.",
                   foreground="#777", wraplength=380, justify="left").pack(anchor="w", pady=(6, 0))
 
-    def _s200_connected(self):
-        """True if a Stream 200 XLR is currently attached (read-only USB enumeration)."""
-        try:
-            import devices
-            d = devices.detect()
-            return bool(d and d.kind == "stream200")
-        except Exception:
-            return False
-
-    def _show_s200(self):
-        """Show the 200 XLR tab only when one is attached, or the config already maps its
-        controls (so an existing setup stays editable offline).
-
-        Gated behind the `stream200` feature flag (experimental, OFF by default — a build baked
-        with --set features.stream200=true, or [features] stream200 = true; see src/features.py):
-        the tab stays hidden in a stock build even with a 200 plugged in.
-
-        Hidden testing override: `[stream200] show_tab = true` in config.toml forces the tab on
-        regardless — for the maintainer / testers / developers to edit the mapping on a machine
-        without a 200 XLR. Undocumented in config.example.toml, off by default; the daemon
-        ignores it."""
-        s = self.cfg.get("stream200") or {}
-        if s.get("show_tab"):
-            return True
-        try:
-            import features
-            if not features.enabled(self.cfg, "stream200"):
-                return False
-        except Exception:
-            return False
-        return self._s200_connected() or bool(s.get("buttons") or s.get("dials"))
-
     def _build_stream200_tab(self):
-        """The Stream 200 XLR tab — shown only when a 200 XLR is attached (or already
-        configured). Only the RIGHT-SIDE additions live here: the 5 fixed buttons (set an
+        """The Stream 200 XLR tab — only the RIGHT-SIDE additions live here: the 5 fixed buttons (set an
         action each) and the headphone dial (set an audio lane). The 4 main dials + 4 action
-        buttons are configured per page in the page tabs, exactly like the Stream 100. The
+        buttons are configured per page in the page tabs. The
         telemetry byte/bit/offset is a hardware fact in src/stream200.py, not edited here."""
-        if not self._show_s200():
-            self.s200_vars = None
-            return
         s = self.cfg.get("stream200") or {}
         by_b = {b.get("name"): b for b in (s.get("buttons") or []) if isinstance(b, dict)}
         by_d = {d.get("name"): d for d in (s.get("dials") or []) if isinstance(d, dict)}
@@ -696,15 +662,12 @@ class ConfigUI:
         f = ttk.Frame(sf.inner, padding=10)
         f.pack(fill="both", expand=True)
 
-        ttk.Label(f, text="Hercules Stream 200 XLR — extra controls  (experimental)",
+        ttk.Label(f, text="Hercules Stream 200 XLR — extra controls",
                   font=("TkDefaultFont", 10, "bold")).pack(anchor="w")
-        forced = bool(s.get("show_tab")) and not self._s200_connected()
-        note = (("⚠ Testing view: forced on via [stream200] show_tab — no 200 XLR is "
-                 "connected.\n" if forced else "") +
-                "These are the right-side additions only. The 4 main dials and action buttons "
-                "are set per page in the page tabs, exactly like the Stream 100. Set what each "
-                "button does and which audio lane the headphone dial controls. The panel "
-                "display isn't driven on the 200 yet — audio control only.")
+        note = ("These are the right-side additions only. The 4 main dials and action buttons "
+                "are set per page in the page tabs. Set what each button does and which audio "
+                "lane the headphone dial controls. The buttons have no effect yet: their "
+                "position in the device data is still unknown.")
         ttk.Label(f, text=note, foreground="#777", justify="left",
                   wraplength=560).pack(anchor="w", pady=(2, 8))
 
@@ -909,9 +872,9 @@ class ConfigUI:
         only. Control names are FIXED (S200_BUTTONS/S200_DIALS). A button is written when it has
         a real action; the headphone dial when it has a lane. (byte/bit/offset are not here —
         that hardware map lives in src/stream200.py.)"""
-        out = {"poll_hz": self._int_or(self.s200_vars["poll_hz"].get(), 50)}
-        if (self.cfg.get("stream200") or {}).get("show_tab"):
-            out["show_tab"] = True                      # preserve the hidden testing override
+        out = {k: v for k, v in (self.cfg.get("stream200") or {}).items()
+               if k not in ("buttons", "dials")}        # keep what this tab does not show (routes)
+        out["poll_hz"] = self._int_or(self.s200_vars["poll_hz"].get(), 50)
         buttons = []
         for rv in self.s200_vars["buttons"]:
             act = rv["action"].get().strip()
@@ -942,15 +905,7 @@ class ConfigUI:
             self.cfg["pages"][i].clear()
             self.cfg["pages"][i].update(self._page_dict(i))
         self.cfg["ui"].update(self._ui_dict())
-        if self.s200_vars is not None:          # tab present (a 200 is attached / configured)
-            s200 = self._s200_dict()
-            # write [stream200] only if it has controls or was already on disk — don't add an
-            # empty section to a pure Stream-100 config.
-            if s200.get("buttons") or s200.get("dials") or self._had_s200:
-                self.cfg["stream200"] = s200
-            else:
-                self.cfg.pop("stream200", None)
-        # else: tab not shown -> leave any on-disk [stream200] untouched
+        self.cfg["stream200"] = self._s200_dict()
 
     def schedule(self, *_):
         if self._pending:
@@ -1067,7 +1022,6 @@ class ConfigUI:
         self.cfg = load_cfg(self.path)
         self.cfg.setdefault("ui", {})
         self.cfg.setdefault("pages", [])
-        self._had_s200 = "stream200" in self.cfg
         self._rebuild(0)
         self.status.config(text="Reverted to on-disk config.", foreground="#777")
 

@@ -11,7 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **The project now supports only the Stream 200 XLR** and is called Hercules Stream 200 XLR Linux Integration.
+  For a Stream 100 use the original project, cont1nuity/hercules-stream-linux.
+- One config template, `config.example.toml`. The `[features] stream200` switch is no longer needed.
+- Start at login is off until you enable it in the tray menu.
+- The update check looks at this repository, not at the original project.
+
 ### Added
+- **The Stream 200 XLR can be unplugged and plugged back in** while the program runs, and the program
+  can start without it. The tray icon is now available for it too.
 - **Stream 200 XLR: the four knobs drive the mixer inside the device.** New `hw:<track>` lanes
   (`mic`, `linein`, `system`, `game`, `chat`, `music`, `aux`); defaults are microphone monitoring,
   System, Discord and Game. The console shows both mixes (creator / audience).
@@ -20,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default output is never changed.
 
 ### Fixed
+- The config editor no longer drops `[stream200] routes` when saving.
 - Turning or pushing knob 1 no longer mutes the microphone for other apps; it only sets the
   device's own monitoring.
 - An edited `config.toml` is no longer replaced by the bundled default at every start.

@@ -1,26 +1,16 @@
 #!/usr/bin/env python3
-"""stream200.py — Linux userspace driver for the Hercules Stream 200 XLR (06f8:e054, and the
-e055 sibling). Sister module to stream100.py; it shares the device-agnostic PipeWire backend
-(volume/mute matching) but speaks a COMPLETELY different USB protocol.
+"""stream200.py — userspace driver and daemon for the Hercules Stream 200 XLR (06f8:e054, and
+the e055 sibling).
 
-⚠ EXPERIMENTAL / bring-up. The transport and the telemetry FRAME LAYOUT are decoded and
-wire-confirmed offline against the Windows USB capture (dev/docs/STREAM200-XLR-*.md), but no
-build has talked to a real 200 XLR yet, and the exact bit/offset of each physical control is
-not hardware-verified.
+The device mixes its audio itself. The daemon sends the start-up configuration, puts tracks on
+the four knobs ("hw:" lanes, see docs/STREAM200.md), creates one PipeWire output per track and
+moves Discord and games to theirs. Lanes that name an app or "default" are driven through
+PipeWire volumes instead.
 
-STATUS: intended work-in-progress — KEEP. This module (and src/sm200.py) is deliberately
-retained for hardware bring-up; do NOT remove it as "dead" or "speculative" code.
-
-Control model — the 200 XLR's MAIN area is identical to the Stream 100: 4 dials (each with
-push-to-mute) + 4 action buttons, configured per page via [[pages]] EXACTLY like the 100. The
-RIGHT side adds 5 buttons (creator/audience/link/mute/next-page) + 1 headphone dial; those are
-configured in the small [stream200] section (a button -> an action, the headset -> an audio lane).
-
-Per the project rule (CLAUDE.md "Don't guess protocol bytes") the telemetry bit/offset of each
-physical control is NOT user config and is NOT guessed: it lives in the BUTTON_BITS / DIAL_FIELDS
-tables below (one place, code), currently all None = unknown. Fill them once from a real device:
-
-    PYTHONPATH=src python3 dev/src-re/stream200_probe.py input   # prints (byte,bit)/(offset,size)
+Controls: 4 dials (each with push) and 4 action buttons, configured per page via [[pages]]. The
+right side adds 5 buttons and the headphone dial, configured in [stream200]. Where each control
+sits in the telemetry is a hardware fact: BUTTON_BITS / DIAL_FIELDS below, never user config and
+never guessed.
 
 Wire facts used here (all wire-confirmed 2026-06-15, NO byte is invented):
   topology   : vendor interface IF3 — bulk OUT 0x01 (commands) / bulk IN 0x81 (telemetry)
@@ -31,10 +21,7 @@ Wire facts used here (all wire-confirmed 2026-06-15, NO byte is invented):
                (the vendor app's poll stream shows 254->255->1; an earlier decompile note
                claimed "skips 0x00/0xFF" but the wire disproves it — captures win)
 
-Display: the op-0x07/op-0x08 image *payload* format is not decoded, so this module never
-synthesises pixels (observe-and-copy only — see stream200_probe.py `display`). The audio half
-(knobs/buttons -> PipeWire) works once BUTTON_BITS/DIAL_FIELDS are filled; the panel stays as
-the firmware left it until the payload codec is reverse-engineered on hardware.
+Display: not driven yet; the panel stays as the firmware left it.
 
 Subcommands:
   info      Dump the IF3 descriptors and a few telemetry polls (read-only).
@@ -49,7 +36,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import config_path, ROOT
-import stream100 as S            # device-agnostic PipeWire backend (vol/mute/match) + tomllib
+import audio                     # PipeWire backend: volume, mute, stream matching
 from sm200 import next_seq       # shared rolling seq — defined once, in the wire-frame builder
 
 VID = 0x06F8
@@ -68,8 +55,8 @@ HEADSET_OFF = 92                 # bounded headset pot, absolute u8 0..100
 SEQ_OFF = 6                      # rolling seq in both command and telemetry frames
 
 # --- physical control -> telemetry location (THE HARDWARE MAP) ------------------------------
-# The 200 XLR's main area is identical to the Stream 100: 4 dials (each with push-to-mute) + 4
-# action buttons, configured per page via [[pages]] EXACTLY like the 100. The right side adds 5
+# The main area has 4 dials (each with push-to-mute) + 4 action buttons, configured per page
+# via [[pages]]. The right side adds 5
 # buttons + 1 headphone dial, configured in [stream200]. These tables say WHICH telemetry bit /
 # offset each physical control is. Per CLAUDE.md we never guess these bytes and they live here in
 # code (one place), never in user config; confirm/extend on a real device with
@@ -103,7 +90,7 @@ BUTTON_BITS = {                  # control name -> (byte, bit)
     "mute": None, "page": None,                                 # (only a lone b12.4 sits in the deck window)
 }
 # DIAL_FIELDS: name -> (offset, kind). The 4 MAIN dials are endless rotary encoders (like the
-# Stream 100's), reported as little-endian FLOAT32 (clamped value ~0..10000) → driven RELATIVELY
+# counters), reported as little-endian FLOAT32 (clamped value ~0..10000) → driven RELATIVELY
 # (delta). The HEADSET dial is a bounded ~270° pot → reported as an absolute u8 0..100 (offset 92)
 # → driven ABSOLUTELY (knob position = volume); see ABSOLUTE_DIALS. Recovered by sweeping each dial
 # full-CW then full-CCW in the capture and time-correlating (one dial per window). RE-VERIFIED
@@ -143,7 +130,7 @@ _DIAL_SIZE = {"u8": 1, "u16": 2, "u32": 4, "f32": 4}   # bytes per dial-field ki
 ABSOLUTE_DIALS = {"headset"}
 DIAL_STEP_DEFAULT = 100.0        # f32 units of (relative) dial movement per volume step; the f32
                                  # dials run ~0..10000, so ~100/step ≈ 100 steps end-to-end (HW-tune)
-N_LANES = 4                      # main lanes — same as the Stream 100
+N_LANES = 4                      # main lanes
 LANE_DIALS = ["dial1", "dial2", "dial3", "dial4"]
 LANE_PUSHES = ["push1", "push2", "push3", "push4"]
 ACTION_BTNS = ["act1", "act2", "act3", "act4"]
@@ -231,7 +218,7 @@ def decode_regions(f):
 # --------------------------------------------------------------------------- control map
 class ControlMap:
     """The [stream200] intent: what each RIGHT-SIDE addition does. The 4 main lanes + 4 action
-    buttons are NOT here — they come from [[pages]], exactly like the Stream 100. Buttons map a
+    buttons are NOT here — they come from [[pages]]. Buttons map a
     global-button name -> action (mute:/cmd:/page:/none); the headset dial maps -> an audio lane.
     Byte/bit/offset are NOT here either — those are the hardware map (BUTTON_BITS/DIAL_FIELDS)."""
 
@@ -413,7 +400,7 @@ class Transport:
             if _is_access_error(last):
                 raise SystemExit(
                     "no access to the Stream 200 XLR vendor interface (permissions).\n"
-                    "  install the udev rule (covers e053/e054/e055) and replug:\n"
+                    "  install the udev rule and replug:\n"
                     "    sudo cp %s /etc/udev/rules.d/ && sudo udevadm control --reload-rules"
                     " && sudo udevadm trigger" % os.path.join(ROOT, "99-hercules-stream.rules"))
             raise SystemExit("IF%d busy — another process holds it." % IFACE)
@@ -490,7 +477,7 @@ class Transport:
 # --------------------------------------------------------------------------- daemon
 class _Daemon:
     """Drives PipeWire from decoded telemetry events. The 4 main lanes + 4 action buttons behave
-    EXACTLY like the Stream 100 (read from [[pages]]); the right-side additions use [stream200].
+    as configured in [[pages]]; the right-side additions use [stream200].
     All pactl work is offloaded to the AudioWorker so the poll loop never blocks."""
 
     def __init__(self, cfg, worker, verbose):
@@ -513,7 +500,7 @@ class _Daemon:
         return (self.pages[self.page].get("buttons", []) + [""] * N_LANES)[:N_LANES]
 
     def _action(self, action):
-        """Run a page/global action string (mute:/cmd:/page:/none) — same scheme as the 100."""
+        """Run a page/global action string (mute:/cmd:/page:/none) string."""
         if not action or action == "none":
             return
         scheme, _, arg = action.partition(":")
@@ -546,7 +533,7 @@ class _Daemon:
         if kind == "button":
             if val != "press":
                 return                          # act on the press edge only
-            if name in LANE_PUSHES:             # dial push -> mute that lane (like the 100)
+            if name in LANE_PUSHES:             # dial push -> mute that lane
                 lane = self._lanes()[LANE_PUSHES.index(name)]
                 if lane and not is_hw(lane):
                     self.worker.q.put(("mute", lane))
@@ -565,7 +552,6 @@ class _Daemon:
                 self.worker.q.put(("setvol", self.cm.headset_lane, pct))
 
 
-import re as _re
 import shutil as _shutil
 import threading as _th
 
@@ -606,7 +592,7 @@ class _Pegelmesser:
         if lane in ("default", "master"):
             return (("-d", "@DEFAULT_MONITOR@", "--channels=2"),)
         try:
-            idx = sorted(si["index"] for si in S.match_inputs(lane))
+            idx = sorted(si["index"] for si in audio.match_inputs(lane))
         except Exception:
             idx = []
         return tuple(("--monitor-stream=%d" % i, "--channels=2") for i in idx) or None
@@ -734,9 +720,9 @@ class _StatusAnzeige(_th.Thread):
     def _hw_zustand(lane):
         t = hw_track(lane)
         if t == "mic":
-            out = S._pactl("get-source-mute", MIC_SOURCE)
+            out = audio._pactl("get-source-mute", MIC_SOURCE)
         elif t and hw_sink(t):
-            out = S._pactl("get-sink-mute", hw_sink(t))
+            out = audio._pactl("get-sink-mute", hw_sink(t))
         else:
             return None
         return {"muted": out.strip().endswith("yes")}
@@ -786,7 +772,7 @@ class _StatusAnzeige(_th.Thread):
 
     def run(self):
         try:
-            from ui import lane_state, audio_snapshot
+            from audio import lane_state, audio_snapshot
         except Exception as e:
             sys.stdout.write("Statusanzeige nicht verfügbar: %s\n" % e)
             return
@@ -842,26 +828,26 @@ class _LautstaerkeHalter(_th.Thread):
 
     def _lernen(self, res):
         _, match, pct, muted = res
-        if match in ("default", "master") or S.mic_match(match) is not None:
+        if match in ("default", "master") or audio.mic_match(match) is not None:
             return                      # Geraete (Master/Mikrofon) behalten ihren Wert selbst
-        if not S.match_inputs(match):
+        if not audio.match_inputs(match):
             return                      # kein Strom vorhanden -> der gemeldete Wert ist bedeutungslos
         self.ziel[match] = (max(0, min(100, int(pct))), bool(muted))
 
     def anwenden(self):
-        items = S.sink_inputs()
+        items = audio.sink_inputs()
         neu = [si for si in items if si["index"] not in self.bekannt]
         self.bekannt = {si["index"] for si in items}
         if not neu or not self.ziel:
             return 0
         n = 0
         for match, (pct, muted) in list(self.ziel.items()):
-            for si in S.match_inputs(match, neu):
+            for si in audio.match_inputs(match, neu):
                 if si.get("vol") is None or int(si["vol"]) != pct:
-                    S._pactl("set-sink-input-volume", str(si["index"]), "%d%%" % pct)
+                    audio._pactl("set-sink-input-volume", str(si["index"]), "%d%%" % pct)
                     n += 1
                 if bool(si.get("mute")) != muted:
-                    S._pactl("set-sink-input-mute", str(si["index"]), "1" if muted else "0")
+                    audio._pactl("set-sink-input-mute", str(si["index"]), "1" if muted else "0")
                     n += 1
         return n
 
@@ -875,12 +861,12 @@ class _LautstaerkeHalter(_th.Thread):
 
     def run(self):
         try:
-            self.bekannt = {si["index"] for si in S.sink_inputs()}
+            self.bekannt = {si["index"] for si in audio.sink_inputs()}
         except Exception:
             self.bekannt = set()
         try:
             self.proc = _sp.Popen(["pactl", "subscribe"], stdout=_sp.PIPE, stderr=_sp.DEVNULL, text=True,
-                                 env=S.PACTL_ENV)
+                                 env=audio.PACTL_ENV)
             _th.Thread(target=self._lesen, daemon=True).start()
         except Exception:
             self.proc = None
@@ -930,12 +916,12 @@ class _Zuordner(_th.Thread):
         self.proc = None
 
     def anwenden(self, items=None):
-        items = S.sink_inputs() if items is None else items
+        items = audio.sink_inputs() if items is None else items
         items = [si for si in items if not si["media"].startswith("Hercules_")]   # own remap streams
         self.fertig &= {si["index"] for si in items}
         for sink, match in self.routes:
-            for si in S.match_inputs(match, [x for x in items if x["index"] not in self.fertig]):
-                S._pactl("move-sink-input", str(si["index"]), sink)
+            for si in audio.match_inputs(match, [x for x in items if x["index"] not in self.fertig]):
+                audio._pactl("move-sink-input", str(si["index"]), sink)
                 self.fertig.add(si["index"])
                 name = si["app"] or si["binary"]
                 now = time.monotonic()
@@ -949,7 +935,7 @@ class _Zuordner(_th.Thread):
         if not any(h[3] <= now for h in self.halten.values()):
             return
         def short(kind):
-            return [ln.split("\t") for ln in S._pactl("list", "short", kind).splitlines()]
+            return [ln.split("\t") for ln in audio._pactl("list", "short", kind).splitlines()]
         sinks = {f[0]: f[1] for f in short("sinks") if len(f) > 1}
         ist = {int(f[0]): sinks.get(f[1]) for f in short("sink-inputs") if len(f) > 1}
         for i, h in list(self.halten.items()):
@@ -958,7 +944,7 @@ class _Zuordner(_th.Thread):
                 del self.halten[i]
             elif ist[i] != sink and ab <= now:
                 h[3] = now + self.SETTLE_S
-                S._pactl("move-sink-input", str(i), sink)
+                audio._pactl("move-sink-input", str(i), sink)
                 self.dbg.log("ROUTE #%d %s again -> %s (was on %s)", i, name, sink, ist[i])
 
     def _lesen(self):
@@ -974,7 +960,7 @@ class _Zuordner(_th.Thread):
             return
         try:
             self.proc = _sp.Popen(["pactl", "subscribe"], stdout=_sp.PIPE, stderr=_sp.DEVNULL, text=True,
-                                 env=S.PACTL_ENV)
+                                 env=audio.PACTL_ENV)
             _th.Thread(target=self._lesen, daemon=True).start()
         except Exception as e:
             self.dbg.log("ROUTE subscribe failed: %s", e)
@@ -998,14 +984,82 @@ class _Zuordner(_th.Thread):
             pass
 
 
-def run_daemon(cfg, cfgpath=None, debug=False):
-    """The Stream 200 XLR daemon: poll telemetry → drive PipeWire. The 4 main lanes/buttons
-    behave exactly like the Stream 100 (pages); the right-side buttons + headset dial come from
-    [stream200]. The poll loop never blocks on pactl (offloaded to the AudioWorker). The panel
-    display is not driven yet (image-payload codec pending hardware)."""
-    import signal
-    from ui import AudioWorker, Dbg            # lazy: device-agnostic, avoids import cycles
+def _publish(path, state):
+    """Tell the tray whether a device is being served ('active') or not ('idle')."""
+    try:
+        with open(path, "w") as f:
+            f.write(state)
+    except OSError:
+        pass
 
+
+def run_daemon(cfg, cfgpath=None, debug=False, tray=None):
+    """Serve the device while it is attached and wait for it while it is not.
+
+    `tray` = ui.spawn_tray, or None for no tray icon. A problem opening the device at launch
+    ends the program with its message; after a replug it is retried."""
+    import signal
+    import tempfile
+    from runlog import Dbg
+
+    def _term(_s, _f):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, _term)
+
+    dbg = Dbg(debug)
+    state = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir(),
+                         "hercules-stream.state")
+    _publish(state, "idle")
+    icon = (tray(cfgpath, dbg, state)
+            if tray and (cfg.get("ui") or {}).get("tray", True) else None)
+    first, told = True, None
+    try:
+        while True:
+            tr = Transport()
+            if tr._open_handle() is None:
+                if told != "wait":
+                    print("Hercules Stream 200 XLR nicht angeschlossen. Warte auf das Einstecken ...")
+                    dbg.log("waiting for a device")
+                    told = "wait"
+                first = False
+                time.sleep(1.0)
+                continue
+            try:
+                tr.open()
+            except (SystemExit, RuntimeError, OSError) as e:
+                tr.close()
+                if first:
+                    raise
+                if told != str(e):               # e.g. permissions not granted yet after a replug
+                    print("Gerät noch nicht bereit: %s" % e)
+                    dbg.log("open failed: %s", e)
+                    told = str(e)
+                time.sleep(1.0)
+                continue
+            first, told = False, None
+            _publish(state, "active")
+            try:
+                _session(cfg, tr, dbg)
+            except OSError as e:                 # usb.core.USBError: unplugged or transfer failed
+                print("\nVerbindung zum Hercules verloren (%s)." % e)
+                dbg.log("session ended: %r", e)
+            _publish(state, "idle")
+            time.sleep(1.0)
+    except KeyboardInterrupt:
+        print("\nstopping.")
+    finally:
+        try:
+            os.unlink(state)
+        except OSError:
+            pass
+        if icon and icon.poll() is None:
+            icon.terminate()
+
+
+def _session(cfg, tr, dbg):
+    """One plug-in: poll telemetry -> drive PipeWire until the device goes away (OSError) or the
+    user quits (KeyboardInterrupt). The poll loop never blocks on pactl (offloaded to the
+    AudioWorker). The panel display is not driven yet."""
     settings = cfg.get("settings", {})
     verbose = bool(settings.get("verbose", True))
     _status_an = sys.stdout.isatty() and not os.environ.get("HERCULES_PLAIN")
@@ -1017,19 +1071,14 @@ def run_daemon(cfg, cfgpath=None, debug=False):
     poll_hz = float(s200.get("poll_hz", 50))
     period = 1.0 / max(1.0, poll_hz)
 
-    dbg = Dbg(debug)
-    tr = Transport()
-    pid = tr.open()
+    pid = tr.pid
     import xlr_source as _xlr_source
+    _xlr_source.wait_ready()
     _xlr_source.ensure_xlr_pure()
     _sinks = _xlr_source.ensure_sinks()
-    worker = AudioWorker(verbose, dbg)
+    worker = audio.AudioWorker(verbose, dbg)
     worker.start()                              # meter_factory stays None: no panel VU on 200
     dmn = _Daemon(cfg, worker, verbose)
-
-    def _term(_s, _f):
-        raise KeyboardInterrupt
-    signal.signal(signal.SIGTERM, _term)
 
     n_btn, n_dial = len(_mapped(BUTTON_BITS)), len(_mapped(DIAL_FIELDS))
     print("Stream 200 XLR (06f8:%04x) daemon up: %d page(s); hardware map: %d/%d buttons, "
@@ -1100,14 +1149,13 @@ def run_daemon(cfg, cfgpath=None, debug=False):
                 time.sleep(dt)
             elif dt < -0.5:
                 next_t = time.monotonic()
-    except KeyboardInterrupt:
-        print("\nstopping.")
     finally:
         dbg.log("STREAM200 daemon stop polls=%d telemetry=%d events=%d", n_poll, n_telem, n_ev)
         _halter.stop()
         _zuordner.stop()
         if _status:
             _status.stop()
+        worker.q.put(None)                       # stop the worker thread
         tr.close()
 
 
@@ -1135,16 +1183,14 @@ def cmd_info(_args):
 
 
 def cmd_run(args):
-    if S.toml is None:
-        sys.exit("No TOML parser (need Python 3.11+ or `pip install tomli`).")
-    with open(args.config, "rb") as f:
-        cfg = S.toml.load(f)
+    from ui import load_config
+    cfg = load_config(args.config)
     run_daemon(cfg, cfgpath=args.config, debug=args.debug)
 
 
 def selftest(_args=None):
     """OFFLINE (no device): frame builder, control-map parsing, the telemetry decoder, and the
-    daemon's event routing — incl. that the 4 main lanes behave exactly like the Stream 100."""
+    daemon's event routing — incl. that the 4 main lanes follow [[pages]]."""
     ok = True
 
     f1 = build_op1(0xC7)
@@ -1258,8 +1304,8 @@ def selftest(_args=None):
         struct.pack_into("<2f", lf, CREATOR_OFF, 0.0, 4300.0)
         struct.pack_into("<2f", lf, AUDIENCE_OFF, 10000.0, 9800.0)
         c, a = mix_levels(bytes(lf))
-        calls, saved_pactl = [], S._pactl
-        S._pactl = lambda *x: (calls.append(x), "")[1]
+        calls, saved_pactl = [], audio._pactl
+        audio._pactl = lambda *x: (calls.append(x), "")[1]
         try:
             zo = _Zuordner(ROUTES_DEFAULT, {"Hercules_Chat", "Hercules_Game"},
                            type("D", (), {"log": lambda *x, **k: None})())
@@ -1269,7 +1315,7 @@ def selftest(_args=None):
             zo.anwenden(streams)
             zo.anwenden(streams)                 # a stream is moved once only
         finally:
-            S._pactl = saved_pactl
+            audio._pactl = saved_pactl
         routed_ok = calls == [("move-sink-input", "1", "Hercules_Chat"),
                               ("move-sink-input", "3", "Hercules_Game")]
         tracks_ok = (lane_tracks(["hw:mic", "hw:system", "hw:chat", "hw:game"]) == bytes([0, 3, 5, 4])
@@ -1289,7 +1335,7 @@ def selftest(_args=None):
         dmn.handle(("button", "page", "press"))      # global page btn = page:next -> wraps to 0
         paging = (p1 == 1 and dmn.page == 0)
         if routed and paging:
-            print("  daemon: 4 lanes like the 100 + headset absolute + paging works: OK")
+            print("  daemon: 4 lanes + headset absolute + paging works: OK")
         else:
             print("  daemon FAIL: routed=%s items=%s paging=%s" % (routed, w.q.items, paging))
             ok = False
@@ -1310,7 +1356,7 @@ def selftest(_args=None):
 
 
 def main():
-    p = argparse.ArgumentParser(description="Hercules Stream 200 XLR Linux driver (experimental)")
+    p = argparse.ArgumentParser(description="Hercules Stream 200 XLR Linux driver")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("info").set_defaults(func=cmd_info)
     pr = sub.add_parser("run")

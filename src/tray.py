@@ -1,4 +1,4 @@
-"""System-tray icon for the Hercules Stream 100 daemon.
+"""System-tray icon for the Hercules Stream 200 XLR daemon.
 
 Implements org.kde.StatusNotifierItem + com.canonical.dbusmenu directly over D-Bus
 (dbus-next, pure python) — no Qt/GTK, which keeps the AppImage small and works on any
@@ -34,9 +34,9 @@ import paths
 from paths import ROOT, XDG_CONFIG, XDG_STATE, LOGS
 
 APP_ID = "hercules-stream"
-APP_NAME = "Hercules Stream"
-RELEASES_URL = "https://github.com/cont1nuity/hercules-stream-linux/releases/latest"
-GH_API_LATEST = "https://api.github.com/repos/cont1nuity/hercules-stream-linux/releases/latest"
+APP_NAME = "Hercules Stream 200 XLR"
+RELEASES_URL = "https://github.com/AlexanderKiefer/hercules-stream-200-xlr-linux/releases/latest"
+GH_API_LATEST = "https://api.github.com/repos/AlexanderKiefer/hercules-stream-200-xlr-linux/releases/latest"
 ITEM_PATH = "/StatusNotifierItem"
 MENU_PATH = "/MenuBar"
 WATCHER = "org.kde.StatusNotifierWatcher"
@@ -110,9 +110,9 @@ def autostart_disable():
 
 
 def autostart_default():
-    """Default ON: (re)write the entry on every start so Exec tracks the launch method
-    actually in use (AppImage path vs repo start.sh); respect a recorded opt-out."""
-    if not os.path.exists(AUTOSTART_OPTOUT):
+    """Off until the user ticks the box. An existing entry is rewritten on every start so Exec
+    tracks the launch method actually in use (AppImage path vs repo start.sh)."""
+    if autostart_enabled():
         autostart_enable()
 
 

@@ -3,14 +3,8 @@
 All scripts live in src/. Resolving everything from this file's location keeps the tools
 runnable from any working directory and portable if the repo is ever moved.
 
-Layout (ship vs dev):
-  RUNTIME (shipped): src/ (incl. the embedded wake frames, src/wake_data.py), icons/
-    (user-selectable display icons), fonts/ (label font), logs/ (run output), config +
-    start.sh at root. The daemon runs WITHOUT dev/ — fully self-contained.
-  DEV (excluded from shipping): everything under dev/ — captures (dev/pcap; the source
-    wake_data.py is generated from via dev/src-re/make_wake.py), docs (dev/docs incl.
-    STATE.md/PROTOCOL.md), extracted vendor media, vendor installer binaries, Ghidra
-    projects, decompiles, recon, test images.
+Layout: src/ (code), icons/ (user-selectable), fonts/ (labels), logs/ (run output of a source
+checkout), config.toml + start.sh at the root.
 """
 import os
 
@@ -87,8 +81,4 @@ def install_target():
     return INSTALL_APPIMAGE if _is_ephemeral(src) else os.path.realpath(src)
 
 
-DEV         = os.path.join(ROOT, "dev")          # RE/development material
-PCAP        = os.path.join(DEV, "pcap")          # captures (wake replay reads from here)
-MEDIA       = os.path.join(DEV, "media")         # extracted vendor app assets (extract_rcc.py)
-RECON       = os.path.join(DEV, "recon")
-TEST_IMAGES = os.path.join(DEV, "test-images")
+PCAP        = os.path.join(ROOT, "dev", "pcap")  # optional local USB captures (sm200.py selftest)

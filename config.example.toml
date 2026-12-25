@@ -1,7 +1,5 @@
-# Hercules Stream for Linux — controller config
-# Copy to config.toml and edit. Find your app match strings with:  python3 src/stream100.py list
-# The input protocol is fully decoded and baked into src/stream100.py,
-# so you only configure the mapping below.
+# Hercules Stream 200 XLR Linux Integration — configuration
+# Copy to config.toml and edit. Find your app match strings with:  python3 src/audio.py list
 
 # Config schema version. Missing keys always take built-in defaults at startup, so an
 # upgrade never requires editing this file — the marker only matters if a future version
@@ -37,11 +35,11 @@ verbose         = false  # log each action
 #   none           do nothing
 # ---------------------------------------------------------------------------
 
-# [ui] — only used by `python3 src/ui.py` (native display daemon); the whole section and all
-# per-page icons/labels fields are optional. stream100.py `run` ignores them.
+# [ui] and all per-page icons/labels/colors fields are optional. The panel display is not driven
+# yet, so apart from tray and check_updates they only affect the config editor's preview.
 [ui]
 brightness     = 80     # panel backlight 0..100 at startup (op31; 0 powers the panel OFF)
-check_updates  = true   # AppImage only: on startup check GitHub for a newer release and notify
+check_updates  = false   # AppImage only: on startup check GitHub for a newer release and notify
                         # (the tray's "Check for updates automatically" toggles this too)
 # Live VU bars (READ-ONLY metering via parec): bar k always meters lane k's OWN audio —
 # app lanes meter that app's stream (--monitor-stream), "default" lanes meter the default
@@ -71,22 +69,26 @@ tray           = true   # system-tray icon: config quick-open, start-at-login to
 
 [[pages]]
 name  = "Main"
-lanes = ["default", "mic", "Discord", "game"]          # encoders 1..4
-buttons = ["mute:mic", "mute:default", "none", "page:next"]
+# "hw:<track>" = a track mixed inside the device (mic, linein, system, game, chat, music, aux): the
+# knob sets its creator/audience level there, the software only displays it. Playback reaches a track
+# through the matching output Hercules_System / _Game / _Chat / _Music / _Aux.
+# mute:hw:mic mutes only the Discord source (Hercules_XLR_Pure), not the monitoring.
+lanes = ["hw:mic", "hw:system", "hw:chat", "hw:game"]    # encoders 1..4
+buttons = ["mute:hw:mic", "mute:hw:system", "mute:hw:chat", "mute:hw:game"]
 # ui.py display fields (optional): icon = a name from the icons/ folder ("music" finds
 # icons/music.svg) OR an explicit file path for custom icons ("~/Pictures/me.png",
 # "/opt/art/cat.svg" — abs/~/$VAR/repo-relative). See icons/README.md. "" clears the slot.
 # labels default to the lane strings.
-icons         = ["volume", "mic", "voice", "game"]
-labels        = ["Master", "Mic", "Discord", "Game"]
+icons         = ["mic", "volume", "voice", "game"]
+labels        = ["XLR", "System", "Discord", "Game"]
 # VU bar color per lane: "#rgb", "#rrggbb", or a name (red, orange, amber, yellow, lime,
 # green, teal, cyan, blue, purple/violet, magenta, pink, discord, white, grey).
 # A lane entry may also be a LIST of up to 16 colors = a vertical gradient (bottom->top),
 # e.g. ["green", "yellow"]; the device blends between the stops. The warning band / clip
 # zone from [ui] always sit on top of the body color.
-colors        = ["blue", "red", "discord", "green"]
-button_icons  = ["mic-mute", "volume-mute", "", "arrow-right"]
-button_labels = ["Mute Mic", "Mute Out", "", "Next"]
+colors        = ["red", "blue", "discord", "green"]
+button_icons  = ["mic-mute", "volume-mute", "volume-mute", "volume-mute"]
+button_labels = ["Mute XLR", "Mute System", "Mute Discord", "Mute Game"]
 
 [[pages]]
 name  = "Media"
@@ -99,23 +101,15 @@ button_icons  = ["volume-mute", "volume-mute", "", "arrow-right"]
 button_labels = ["Mute Spot.", "Mute Brws.", "", "Next"]
 
 # ===========================================================================
-# [stream200] — Hercules Stream 200 XLR ONLY (USB 06f8:e054).  ⚠ EXPERIMENTAL
-# ---------------------------------------------------------------------------
-# Ignored on the Stream 100. The 200 XLR's MAIN area — 4 dials (each push-to-mute)
-# + 4 action buttons — is configured by the [[pages]] above, EXACTLY like the
-# Stream 100; nothing extra is needed for it. This section is ONLY for the
-# RIGHT-SIDE additions: 5 buttons (mute, link, next-page, creator, audience) and
-# the headphone dial.
-#
-# You only set what each addition DOES — a button's action, or the audio lane the
-# headphone dial controls. The telemetry bit/offset of every physical control is a
-# hardware fact that lives in CODE (src/stream200.py: BUTTON_BITS / DIAL_FIELDS),
-# filled once from a real device by the maintainer — you never set bytes here.
-# (Until that map is filled the controls are inert. The panel display is not driven
-#  yet — its image format is still being reverse-engineered.)
+# [stream200] — routes, poll rate and the controls on the right side (5 buttons, headphone
+# dial). The 4 dials and 4 action buttons are configured by the [[pages]] above.
+# The right-side buttons have no effect yet: their position in the telemetry is unknown.
 # ---------------------------------------------------------------------------
 [stream200]
 poll_hz = 50    # telemetry poll rate (Hz)
+# Streams moved automatically to a track output when they start (same match syntax as lanes).
+# "" switches a route off.
+routes = { chat = "Discord", game = "game" }
 # dial_step = 64.0   # (advanced) float-units of dial movement per volume step. The dials report
 #                    # IEEE-754 float values (capture-derived); this calibrates sensitivity once
 #                    # you have hardware. Lower = more sensitive. Default 64.0.
@@ -127,7 +121,7 @@ poll_hz = 50    # telemetry poll rate (Hz)
 #
 # [[stream200.buttons]]
 # name   = "page"
-# action = "page:next"        # the next-page button cycles pages, like the 100
+# action = "page:next"        # the next-page button cycles pages
 #
 # [[stream200.buttons]]
 # name   = "creator"

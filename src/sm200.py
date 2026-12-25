@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """sm200.py — Stream 200 XLR bulk-OUT DISPLAY frame builder: construct the device's LCD wire
-frames from INTENT (the Stream-100 `sm.py` analogue, for the future 200 daemon's panel path).
+frames from INTENT (for the panel, which the daemon does not drive yet).
 
 STATUS: intended work-in-progress — KEEP (paired with src/stream200.py). Deliberately retained
 for hardware bring-up; not dead/speculative code.
@@ -15,7 +15,7 @@ payload bytes byte-identically to the device; it does NOT yet synthesise pixels.
 "Don't guess protocol bytes": every byte below is either intent-built from the confirmed grammar
 or a capture constant — `__main__` proves it reproduces all 508 captured display frames exactly.)
 
-Wire format (NO CRC anywhere — unlike the 100's SM CRC-16; bulk transport already guarantees
+Wire format (NO CRC anywhere; bulk transport already guarantees
 delivery + retransmit, and every display frame is an explicit request→IN-ack pair):
 
     frame = [len:u32 LE][0x01][opcode:u8][seq:u8][0x00] [off8:u32=0]

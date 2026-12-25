@@ -5,6 +5,7 @@ other modules or existing sources. Repeated starts are safe.
 """
 import os
 import subprocess
+import time
 
 SOURCE_NAME = "Hercules_XLR_Pure"
 USB_ID = ("06f8", "e054")
@@ -50,6 +51,20 @@ def find_masters(listing):
     loop = "alsa_loopback_device."
     behind = {n["name"][len(loop):] for n in hits if n["name"].startswith(loop)}
     return [(n["name"], n["map"]) for n in hits if n["name"] not in behind]
+
+
+def wait_ready(timeout=8.0):
+    """Wait until PipeWire shows the device: after a replug its nodes appear a moment later."""
+    end = time.monotonic() + timeout
+    while True:
+        try:
+            if all(find_masters(_run("pactl", "list", k).stdout) for k in ("sources", "sinks")):
+                return True
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.5)
 
 
 def _pair(chmap, first):

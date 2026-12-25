@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Setup for Hercules Stream for Linux (Stream 100; Stream 200 XLR is experimental).
+# Setup for the Hercules Stream 200 XLR Linux Integration.
 # Works on SteamOS (immutable rootfs) and normal distros. Run as your normal user.
-# The udev rule installed below covers the whole family (e053/e054/e055).
 set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$DIR"
@@ -48,16 +47,12 @@ sudo udevadm trigger
 cat <<EOF
 
 Done. Replug the device, then:
-  ./start.sh                          # display + knobs/buttons -> PipeWire (the daemon)
-  (edit config.toml to taste — lanes, icons [icons/README.md], colors, [ui])
-  start.sh auto-detects a Stream 100 or a Stream 200 XLR.
+  ./start.sh                          # run the daemon
+  (edit config.toml to taste — lanes, icons [icons/README.md], [ui])
 
-Input-only / RE tools (venv: . $DIR/.venv/bin/activate):
-  python3 src/stream100.py list       # find app names for config
-  python3 src/stream100.py probe      # raw input byte view (Stream 100)
-Stream 200 XLR (experimental): MAIN dials/buttons work via [[pages]] like the 100;
-the extra right-side controls need a one-time hardware mapping not automated yet
-(see docs/STATUS.md), then configure them in the config editor's "200 XLR" tab.
+Tools (venv: . $DIR/.venv/bin/activate):
+  python3 src/audio.py list           # find app names for the config
+  python3 src/stream200.py info       # USB interfaces and a few telemetry polls
 
 Note (SteamOS): a major OS update can wipe /etc udev rules — just re-run ./setup.sh.
 EOF

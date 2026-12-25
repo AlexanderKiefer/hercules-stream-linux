@@ -1,9 +1,7 @@
 # Runtime, packaging & UI
 
-Operational reference for Hercules Stream for Linux — config/log locations, the AppImage
-build, first-run setup, the single-instance lock, the system tray, and the graphical config
-editor. The non-negotiable protocol **rules** live in [../CLAUDE.md](../CLAUDE.md) and the **wire
-format** in [PROTOCOL.md](PROTOCOL.md); this file is the on-demand detail for the runtime/UI side.
+Config and log locations, the AppImage build, first start, single instance, tray and config editor.
+Rules: [../CLAUDE.md](../CLAUDE.md). Device: [STREAM200.md](STREAM200.md).
 
 ## Config & log homes
 
@@ -46,35 +44,11 @@ best-effort — any network/SSL failure just no-ops. It is toggled by `[ui] chec
 two ways (kept in sync, single source = `config.toml`): the tray's **Check for updates
 automatically** checkmark and the config editor's Display tab.
 
-## Build overrides & feature flags (`src/features.py`)
+## Build overrides (`src/features.py`)
 
-Some settings are resolved through a three-layer chain — **highest wins**:
-
-    src/build_overrides.toml   >   config.toml   >   code defaults
-
-`src/features.py` owns it. `apply_overrides(cfg)` deep-merges an optional, build-baked TOML
-overlay (`src/build_overrides.toml`, inside the read-only payload) on top of the user's config —
-overrides win; nested tables merge, scalars/arrays replace. `enabled(cfg, name)` resolves a named
-**feature flag** against the overlay, then the user config's `[features]` table, then
-`FEATURE_DEFAULTS` (code defaults). The overlay is optional: absent or malformed → "no overrides,
-defaults apply", never a hard failure. A stock dev checkout has no overlay.
-
-Bake an overlay at build time with `packaging/build-appimage.sh [VERSION] [--set KEY=VALUE …]`:
-
-- `--set` takes a dotted key; the value is parsed as bool/int/float, else string. **Repeatable** —
-  every `--set` is honored; keys in the same section merge into one TOML table; the same key twice
-  is last-wins.
-- `--enable-stream200` is shorthand for `--set features.stream200=true`, and composes with other
-  `--set` flags in one build.
-- Example: `build-appimage.sh 1.0.0 --enable-stream200 --set ui.brightness=80`.
-- Stock public builds pass none (and strip any dev-local overlay), so every flag resolves to its
-  code default. The overlay file is hidden — it is **not** part of `config.example.toml`.
-
-**Feature flag: `stream200`** (default **OFF**) gates the experimental Stream 200 XLR backend.
-With it off, the daemon refuses a detected 200 with a hint. Enable it either per-user
-(`[features] stream200 = true` in `config.toml`) or per-build (`--enable-stream200`, which
-overrides config — used for tester builds). The config editor's **200 XLR** tab honors the same
-flag (the `[stream200] show_tab` dev override still forces the tab regardless).
+`packaging/build-appimage.sh [VERSION] --set KEY=VALUE` bakes `src/build_overrides.toml` into the build.
+Its values win over the user's `config.toml`. KEY is a dotted path, the option is repeatable. Stock
+builds have none.
 
 ## First-run preflight (`src/firstrun.py`)
 
@@ -84,8 +58,7 @@ pacman/apt-get/dnf/zypper detected, `libpulse` / `pulseaudio-utils`; manual hint
 unknown distros), offers to create the live config from `config.example.toml` (later defaults replace it only while
 it is unedited, tracked by the hash in `config.toml.default`), and sorts out
 device access — "not plugged in" no longer blocks or prompts: preflight returns `None` and the
-daemon idles in the tray (everything off) until a device is hotplugged (see the hotplug supervisor
-in the Architecture notes). An EACCES on the USB node still gets an offer to install the udev rule
+daemon idles in the tray (everything off) until a device is hotplugged (`stream200.run_daemon`). An EACCES on the USB node still gets an offer to install the udev rule
 via **pkexec** (native polkit password dialog; the root helper + rule are copied to a temp dir
 first because root cannot read inside the AppImage's FUSE mount), then a wait-for-access /
 replug-retry loop, and the daemon continues. Dialogs are kdialog/zenity
@@ -104,14 +77,13 @@ with the owner's pid. `src/daemonctl.py` reads that pid to find/restart the runn
 
 StatusNotifierItem + DBusMenu implemented directly over D-Bus with `dbus-next` (pure python —
 no Qt/GTK, keeps the AppImage small). Runs as a separate process spawned by the daemon (the
-20 ms slot loop must never host an event loop), dies with it (PDEATHSIG + pid poll), and exits
+device loop must not host an event loop), dies with it (PDEATHSIG + pid poll), and exits
 silently if dbus-next or the session bus is missing — daemon runs fine trayless (repo runs:
 `pacman -S python-dbus-next`). Left-click opens the **graphical config editor**
 (`src/configui.py`, below); the menu shows version, **Configure…** (the editor) and **Edit
 config file** (raw `xdg-open`, also the fallback when Tk/PIL are unavailable), a **Start at
-login** checkbox (XDG autostart entry `~/.config/autostart/hercules-stream.desktop`, default ON,
-rewritten each start so Exec tracks AppImage vs `start.sh`; opt-out remembered via a marker in
-the XDG state dir), a **Check for updates automatically** checkmark and a **Check for updates…**
+login** checkbox (XDG autostart entry `~/.config/autostart/hercules-stream.desktop`, off
+until ticked; an existing entry is rewritten each start so Exec tracks AppImage vs `start.sh`), a **Check for updates automatically** checkmark and a **Check for updates…**
 item (both AppImage runs only — the checkmark toggles `[ui] check_updates`; the item hands off to
 `appimageupdatetool` / `AppImageUpdate` if installed, else self-updates in pure Python by
 downloading the latest `*.AppImage` and atomically swapping `$APPIMAGE` (`download_latest_appimage`,
@@ -131,13 +103,10 @@ A standalone GUI launched from the tray (spawned with `sys.executable`, single-i
 stderr → `<logs>/configui.err`) or run directly (`python3 src/configui.py [--config p]`). A tab
 per page edits lanes (match/icon/label/VU colour) and action buttons (a main/sub dropdown pair),
 a **Display** tab holds the `[ui]` knobs, and a **live 480×272 preview** re-renders from the
-daemon's own element path (`Renderer` + `codec_element.render`) — icons/labels/colours are exact,
-the *arrangement* is approximate (firmware hardcodes positions). Add/remove pages; pickers for
+`render.py`. The panel itself is not driven yet, so it shows only what is configured. Add/remove pages; pickers for
 icons (built-ins + Browse) and matches (live `pactl` apps + tokens); a colour-wheel swatch.
-**Save is comment-preserving**: `merge_into_toml()` rewrites only changed values in the original
-text (keeping comments/alignment), verified by reparse against `toml_dump()` and falling back to
-it if values would differ — so values are never corrupted, only comments lost in edge cases; a
-`.bak` is always written. Bottom-row buttons: **Revert** reloads from disk; **Apply (save)**
+Saving rewrites the file from its values (comments are lost) and keeps the
+previous file as `.bak`. Bottom-row buttons: **Revert** reloads from disk; **Apply (save)**
 writes the file; **Apply & Restart** also restarts the daemon via `src/daemonctl.py` (finds the
 daemon pid in the single-instance lock file, spawns the same detached relauncher the tray uses);
 **Close** (bottom-right) dismisses the window. Tkinter needs Tk; the tray's launch gate falls back to

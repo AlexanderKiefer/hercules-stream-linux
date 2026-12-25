@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the Hercules Stream for Linux AppImage.
+# Build the AppImage of the Hercules Stream 200 XLR Linux Integration.
 #
 # Self-contained result: CPython (python-appimage manylinux build) + pyusb + Pillow +
 # libusb-1.0 + the runtime payload (src/, icons/ pre-rendered to 32x32 PNG, fonts/,
@@ -15,21 +15,18 @@
 # copied from the BUILD host — build releases on the oldest supported distro (CI runs
 # ubuntu LTS for this reason).
 #
-# Usage:   packaging/build-appimage.sh [VERSION] [--set KEY=VALUE ...] [--enable-stream200]
+# Usage:   packaging/build-appimage.sh [VERSION] [--set KEY=VALUE ...]
 #          VERSION=1.0.0 packaging/build-appimage.sh
 #          default VERSION: `git describe --tags` (CI builds on a tag get the tag name), else "dev"
-# Output:  dist/Hercules-Stream-Linux-<VERSION>-x86_64.AppImage
+# Output:  dist/Hercules-Stream-200-XLR-Linux-<VERSION>-x86_64.AppImage
 #          VERSION is also stamped into the payload's ui.py (tray/help) and the
 #          desktop entry's X-AppImage-Version.
 #
 # Internal build overrides (--set): bake a src/build_overrides.toml into the payload that
 # OVERRIDES the user's config.toml at runtime (see src/features.py). KEY is a dotted path;
-# VALUE is parsed as bool/int/float, else string. Repeatable. Use this to ship a build with an
-# experimental feature wired on:
-#          --set features.stream200=true     turn the Stream 200 XLR backend ON (overrides config)
-#          --enable-stream200                shorthand for --set features.stream200=true
-#          --set brightness=80 --set ui.vu_gain=2   (pin arbitrary settings)
-# Stock public builds pass none — every feature flag then resolves to its code default (OFF).
+# VALUE is parsed as bool/int/float, else string. Repeatable.
+#          --set ui.tray=false --set stream200.poll_hz=25   (pin arbitrary settings)
+# Stock public builds pass none.
 # Downloads are cached in build/cache/ — repeat builds run offline.
 set -euo pipefail
 
@@ -44,8 +41,7 @@ while [ $# -gt 0 ]; do
         --set)   [ $# -ge 2 ] || { echo "ERROR: --set needs KEY=VALUE"; exit 1; }
                  SETS+=("$2"); shift 2 ;;
         --set=*) SETS+=("${1#--set=}"); shift ;;
-        --enable-stream200) SETS+=("features.stream200=true"); shift ;;
-        -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
         --*) echo "ERROR: unknown flag $1 (see --help)"; exit 1 ;;
         *)   [ -z "$VERSION" ] || { echo "ERROR: unexpected argument $1"; exit 1; }
              VERSION="$1"; shift ;;
@@ -104,7 +100,7 @@ find "$PAY/src" -name __pycache__ -type d -prune -exec rm -rf {} +
 rm -f "$PAY/src/build_overrides.toml"   # never ship a dev-local override; --set re-bakes it below
 sed -i "s/^VERSION = .*/VERSION = \"$VERSION\"/" "$PAY/src/ui.py"   # tray/help version
 cp -r "$ROOT/fonts" "$PAY/fonts"
-cp "$ROOT/config.example.toml" "$ROOT/config.stream200-xlr.example.toml" "$ROOT/99-hercules-stream.rules" "$PAY/"
+cp "$ROOT/config.example.toml" "$ROOT/99-hercules-stream.rules" "$PAY/"
 [ -f "$ROOT/LICENSE" ] && cp "$ROOT/LICENSE" "$PAY/"
 # icons: pre-render the SVG set to 32x32 PNG (drops the runtime rsvg-convert dependency;
 # the icon stem index resolves either extension, so configs keep using bare names)
@@ -115,8 +111,7 @@ done
 cp "$ROOT/icons/README.md" "$PAY/icons/"
 
 # 4b) internal build overrides (optional). Each --set KEY=VALUE pins a setting that OVERRIDES
-#     the user's config.toml at runtime (e.g. --set features.stream200=true ships the
-#     experimental Stream 200 XLR backend enabled). Baked into the read-only payload as
+#     the user's config.toml at runtime. Baked into the read-only payload as
 #     src/build_overrides.toml and consumed by src/features.py. Stock builds pass none.
 if [ ${#SETS[@]} -gt 0 ]; then
     "$PY" - "$PAY/src/build_overrides.toml" "${SETS[@]}" <<'PYGEN'
@@ -223,8 +218,8 @@ rm -rf "$APPDIR/usr/share/applications" "$APPDIR/usr/share/metainfo"
 cat > "$APPDIR/hercules-stream.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Hercules Stream for Linux
-Comment=Hercules Stream controller (LCD pages + knobs/buttons -> PipeWire)
+Name=Hercules Stream 200 XLR
+Comment=Mixer integration for the Hercules Stream 200 XLR (unofficial)
 Exec=hercules-stream
 Icon=hercules-stream
 Terminal=false
@@ -242,8 +237,8 @@ ln -sf hercules-stream.png "$APPDIR/.DirIcon"
 # Normalize permissions for users extracting/running the AppImage.
 chmod -R a+rX "$APPDIR"
 chmod a+rx "$APPDIR/AppRun"
-OUT="$DIST/Hercules-Stream-Linux-$VERSION-$ARCH.AppImage"
-UPDATE_INFO="gh-releases-zsync|AlexanderKiefer|hercules-stream-linux|latest|Hercules-Stream-Linux-*-$ARCH.AppImage.zsync"
+OUT="$DIST/Hercules-Stream-200-XLR-Linux-$VERSION-$ARCH.AppImage"
+UPDATE_INFO="gh-releases-zsync|AlexanderKiefer|hercules-stream-200-xlr-linux|latest|Hercules-Stream-200-XLR-Linux-*-$ARCH.AppImage.zsync"
 rm -f "$OUT" "$OUT.zsync"     # unlink first: overwriting a RUNNING AppImage fails with ETXTBSY
 ( cd "$DIST" && ARCH=$ARCH "$AIT" --appimage-extract-and-run -u "$UPDATE_INFO" "$APPDIR" "$OUT" )
 [ -f "$OUT.zsync" ] || echo ">> note: no .zsync produced (install 'zsync' to enable delta updates)"

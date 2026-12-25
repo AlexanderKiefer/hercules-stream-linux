@@ -7,7 +7,7 @@ Resolution order, highest wins:
     src/build_overrides.toml   >   config.toml   >   code defaults
 
 `apply_overrides(cfg)` returns the merged config; `enabled(cfg, name)` resolves a named feature
-flag (e.g. the Stream 200 XLR backend, default OFF) the same way. The override file is optional
+flag the same way (no flags are defined at the moment). The override file is optional
 and read-only — everything degrades to "no overrides, defaults apply" if it is absent or
 unparseable, so the daemon never hard-fails on it.
 """
@@ -23,9 +23,7 @@ except ImportError:                  # <3.11 source installs (Ubuntu 22.04, Debi
         _toml = None
 
 # Code-level defaults for named feature flags. A flag absent here resolves to False.
-FEATURE_DEFAULTS = {
-    "stream200": False,   # Stream 200 XLR backend — experimental, not yet hardware-verified
-}
+FEATURE_DEFAULTS = {}
 
 _cache = None             # parsed build_overrides.toml (default path), or {} ; None = unread
 
@@ -89,26 +87,26 @@ def _selftest():
     assert _deep_merge({"a": {"x": 1, "y": 2}}, {"a": {"y": 9}}) == {"a": {"x": 1, "y": 9}}
     assert _deep_merge({"a": 1}, {"a": {"b": 2}}) == {"a": {"b": 2}}
     # flag resolution from config / defaults (no override file in a dev checkout)
-    assert enabled({}, "stream200") is False
-    assert enabled({"features": {"stream200": True}}, "stream200") is True
-    assert enabled({"features": {"stream200": False}}, "stream200") is False
+    assert enabled({}, "demo") is False
+    assert enabled({"features": {"demo": True}}, "demo") is True
+    assert enabled({"features": {"demo": False}}, "demo") is False
     assert enabled({}, "unknown_flag") is False
     # override file parses and wins over config
     import tempfile
     fd, p = tempfile.mkstemp(suffix=".toml"); os.close(fd)
     try:
         with open(p, "w") as f:
-            f.write("[features]\nstream200 = true\n")
-        assert load_overrides(p) == {"features": {"stream200": True}}
-        merged = _deep_merge({"features": {"stream200": False}, "brightness": 50},
+            f.write("[features]\ndemo = true\n")
+        assert load_overrides(p) == {"features": {"demo": True}}
+        merged = _deep_merge({"features": {"demo": False}, "brightness": 50},
                              load_overrides(p))
-        assert merged["features"]["stream200"] is True and merged["brightness"] == 50
+        assert merged["features"]["demo"] is True and merged["brightness"] == 50
     finally:
         os.remove(p)
     saved = _cache
-    _cache = {"features": {"stream200": True}}   # simulate a baked override
+    _cache = {"features": {"demo": True}}   # simulate a baked override
     try:
-        assert enabled({"features": {"stream200": False}}, "stream200") is True  # override wins
+        assert enabled({"features": {"demo": False}}, "demo") is True  # override wins
     finally:
         _cache = saved
     print("features selftest: OK")
