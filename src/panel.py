@@ -24,6 +24,12 @@ BARS = ("480000000105080000000000" "0c000000" "00000000" + "00" * 16 + "04010000
 CREATOR, AUDIENCE = 1, 2
 N = 4
 BACKGROUND = "#101018"
+MUTED_GREY = 96
+# The firmware draws each stereo pair as two 8 px bars with a 2 px gap that shows the background
+# (measured on a photo). Filling the gap makes a pair look like one bar: (x in the column, top y).
+COLUMN = 120
+GAPS = ((44, 78), (73, 75))              # creator, audience
+GAP_BOTTOM = 200                         # hidden under the coloured line below the bars
 
 
 class PanelError(Exception):
@@ -52,9 +58,16 @@ def icon_bytes(im):
     return pal + bytes(v + 1 if a else 0 for v, a in zip(q.tobytes(), alpha))
 
 
-def label_bytes(mask):
-    """110x16 coverage mask -> 64-byte palette (white, 16 alpha steps) + 4-bit indices."""
-    pal = b"".join(bytes((255, 255, 255, i * 17)) for i in range(16))
+def dimmed(im):
+    """Muted look of an icon: grey and mostly transparent."""
+    from PIL import Image
+    grey = im.convert("L").point(lambda v: v * 6 // 10)
+    return Image.merge("RGBA", (grey, grey, grey, im.getchannel("A").point(lambda v: v * 6 // 10)))
+
+
+def label_bytes(mask, grey=255):
+    """110x16 coverage mask -> 64-byte palette (one grey, 16 alpha steps) + 4-bit indices."""
+    pal = b"".join(bytes((grey, grey, grey, i * 17)) for i in range(16))
     v = [(x + 8) // 17 for x in mask.tobytes()]
     return pal + bytes(v[i] << 4 | v[i + 1] for i in range(0, len(v), 2))
 
@@ -79,7 +92,10 @@ class Panel:
         self.ok = True
         self.ui = cfg.get("ui") or {}
         self.rend = render.Renderer()
-        self.back = background_bytes(self._background(self.ui.get("background") or BACKGROUND))
+        im = self._background(self.ui.get("background") or BACKGROUND)
+        if self.ui.get("stereo_as_one", True):
+            self._fill_gaps(im)
+        self.back = background_bytes(im)
         self.pages = [self._page(p) for p in cfg.get("pages") or []]
 
     def _background(self, spec):
@@ -95,9 +111,18 @@ class Panel:
             print("  (background %r not found, using a plain colour)" % spec)
             return Image.new("RGB", size, render.parse_rgb(BACKGROUND))
 
+    def _fill_gaps(self, im):
+        color = render.parse_rgb(self.ui.get("vu_bg_color", "#202020"))
+        for pos in range(N):
+            for x, top in GAPS:          # one pixel wider on both sides, the bars cover that
+                x += pos * COLUMN
+                im.paste(color, (x - 1, top, x + 3, GAP_BOTTOM))
+
     def _page(self, pg):
-        """-> (elements, bars): [(payload, mix index)], [frame]."""
-        r, el, bars = self.rend, [], []
+        """-> (elements, bars, lanes): [(payload, mix index)], [(frame, muted frame)], and per
+        knob its icon and label as (normal, muted). A muted bar has the colour of its background:
+        the device keeps metering, because the mute happens on the PC side."""
+        r, el, bars, knobs = self.rend, [], [], []
         lanes = _four(pg.get("lanes"))
         rows = ((_four(pg.get("icons")), _four(pg.get("labels") or lanes), 0),
                 (_four(pg.get("button_icons")), _four(pg.get("button_labels")),
@@ -106,14 +131,18 @@ class Panel:
             for icons, labels, base in rows:
                 el.append((icon_bytes(r.icon_rgba(icons[pos])), base + pos))
                 el.append((label_bytes(r.label_mask(labels[pos])), base + pos))
+            icon, mask = r.icon_rgba(rows[0][0][pos]), r.label_mask(rows[0][1][pos])
+            knobs.append(tuple([(icon_bytes(i), pos), (label_bytes(mask, g), pos)]
+                               for i, g in ((icon, 255), (dimmed(icon), MUTED_GREY))))
         track = render.parse_rgb(self.ui.get("vu_bg_color", "#202020"))
         cap = render.parse_rgb(self.ui.get("vu_cap_color", "#ffffff"))
         for pos, c in enumerate(_four(pg.get("colors"), "blue")):
             stops = c if isinstance(c, list) and c else [c or "blue"]
             low, high = render.parse_rgb(stops[0]), render.parse_rgb(stops[-1])
             for mix in (CREATOR, AUDIENCE):
-                bars.append(bar_frame(pos, mix, low, high, track, cap))
-        return el, bars
+                bars.append((bar_frame(pos, mix, low, high, track, cap),
+                             bar_frame(pos, mix, track, track, track, cap)))
+        return el, bars, knobs
 
     # ---- sending. Every method takes and returns the rolling seq.
 
@@ -160,17 +189,37 @@ class Panel:
         return self._guard("show", lambda t, s: self._show(t, page, s), tr, seq)
 
     def _show(self, tr, page, seq):
-        elements, bars = self.pages[page]
-        for payload, mix in elements:
-            frames, seq = sm200.graphic_element(payload, mix, seq)
-            self._send(tr, frames)
-        for f in bars:
+        elements, bars, _knobs = self.pages[page]
+        seq = self._elements(tr, elements, seq)
+        seq = self._bars(tr, [b[0] for b in bars], seq)
+        self.log("PANEL page %d sent", page)
+        return seq
+
+    def _bars(self, tr, frames, seq):
+        for f in frames:
             b = bytearray(f)
             b[6] = seq
             self._send(tr, [bytes(b)])
             seq = sm200.next_seq(seq)
-        self.log("PANEL page %d sent", page)
         return seq
+
+    def _elements(self, tr, elements, seq):
+        for payload, mix in elements:
+            frames, seq = sm200.graphic_element(payload, mix, seq)
+            self._send(tr, frames)
+        return seq
+
+    def mark(self, tr, page, old, new, seq):
+        """Redraw icon, label and bars of the knobs whose mute state differs between `old` and `new`."""
+        if page >= len(self.pages):
+            return seq
+        _all, bars, knobs = self.pages[page]
+        ch = [i for i in range(N) if bool(old[i]) != bool(new[i])]
+        el = [e for i in ch for e in knobs[i][bool(new[i])]]
+        fr = [b[bool(new[i])] for i in ch for b in bars[2 * i:2 * i + 2]]
+        self.log("PANEL muted %s", [i + 1 for i, n in enumerate(new) if n])
+        return self._guard("mark", lambda t, s: self._bars(t, fr, self._elements(t, el, s)),
+                           tr, seq)
 
 
 def selftest(cfg):
@@ -192,10 +241,15 @@ def selftest(cfg):
     ok = ok and label_bytes(p.rend.label_mask(""))[64:] == bytes(880)
     ok = ok and icon_bytes(p.rend.icon_rgba(""))[1024:] == bytes(1024)
     ok = ok and all(len(e) in sm200.ELEM_SIZES for pg in p.pages for e, _ in pg[0])
+    n = len(t.out)
+    p.mark(t, 0, (False,) * N, (True, False, False, False), seq)
+    ok = ok and [(f[5], f[12], f[16]) for f in t.out[n:]] == [
+        (7, 10, 0), (7, 10, 0), (7, 6, 0), (5, 12, 0), (5, 12, 0)]
+    ok = ok and all(f[44:48] == f[48:52] == f[52:56] for f in t.out[n + 3:])
     import contextlib
     import io
     with contextlib.redirect_stdout(io.StringIO()):
         p.begin(Fake(limit=5))
     ok = ok and not p.ok and 1 <= seq <= 255
-    print("  panel: background, icons, labels, bars, missing ack: %s" % ("OK" if ok else "FAIL"))
+    print("  panel: background, icons, labels, bars, mute, missing ack: %s" % ("OK" if ok else "FAIL"))
     return ok

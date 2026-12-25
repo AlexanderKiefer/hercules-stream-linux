@@ -39,6 +39,7 @@ verbose         = false  # log each action
 # background, icons, labels, colors, vu_bg_color and vu_cap_color. brightness and the other vu_ and
 # LED keys have no effect on the device yet.
 [ui]
+stereo_as_one  = true   # left and right level look like one bar (the thin gap is filled)
 background     = "#101018"  # display background: a color or the path of a picture (480x272)
 brightness     = 80     # panel backlight 0..100 at startup (no effect yet)
 check_updates  = false   # AppImage only: on startup check GitHub for a newer release and notify
@@ -105,7 +106,6 @@ button_labels = ["Mute Spot.", "Mute Brws.", "", "Next"]
 # ===========================================================================
 # [stream200] — routes, poll rate and the controls on the right side (5 buttons, headphone
 # dial). The 4 dials and 4 action buttons are configured by the [[pages]] above.
-# The right-side buttons have no effect yet: their position in the telemetry is unknown.
 # ---------------------------------------------------------------------------
 [stream200]
 poll_hz = 50    # telemetry poll rate (Hz)
@@ -116,22 +116,14 @@ routes = { chat = "Discord", game = "game" }
 #                    # IEEE-754 float values (capture-derived); this calibrates sensitivity once
 #                    # you have hardware. Lower = more sensitive. Default 64.0.
 
-# Right-side buttons — one [[stream200.buttons]] block each. `name` is the fixed button:
-# mute / link / page / creator / audience. `action` = what a PRESS does (same scheme as page
-# buttons): mute:<match> / cmd:<shell> / page:next|prev|<n> / none. Omit a button to leave it
-# inert. (The graphical editor's "200 XLR" tab edits these.)
-#
-# [[stream200.buttons]]
-# name   = "page"
-# action = "page:next"        # the next-page button cycles pages
+# Right-side buttons — one [[stream200.buttons]] block each. `name` = page / mute / link / creator
+# (creator = the creator/audience button). `action` = what a press does: page:next|prev|<n>,
+# mute:all (every track in the device), mute:<match>, cmd:<shell>, none. Without a block: page
+# turns the page and mute does mute:all. link and creator keep their function inside the device.
 #
 # [[stream200.buttons]]
 # name   = "creator"
-# action = "cmd:notify-send 'Creator mode'"
-#
-# [[stream200.buttons]]
-# name   = "mute"
-# action = "mute:default"
+# action = "cmd:notify-send 'Mix'"
 
 # Headphone dial — set which audio lane it controls (same match syntax as [[pages]] lanes).
 # [[stream200.dials]]

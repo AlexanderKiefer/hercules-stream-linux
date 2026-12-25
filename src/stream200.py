@@ -86,8 +86,9 @@ SEQ_OFF = 6                      # rolling seq in both command and telemetry fra
 BUTTON_BITS = {                  # control name -> (byte, bit)
     "push1": (14, 0), "push2": (14, 1), "push3": (14, 2), "push4": (14, 3),  # dial-push mutes (L->R press order)
     "act1": (13, 0), "act2": (13, 1), "act3": (13, 2), "act4": (13, 3),  # action buttons (L->R): 2nd press group
-    "creator": None, "audience": None, "link": None,            # right-side deck: no clear telemetry edge here
-    "mute": None, "page": None,                                 # (only a lone b12.4 sits in the deck window)
+    # right side, from the capture with every button pressed (2026-12-25). "creator" is the one
+    # creator/audience button; the device switches the mix itself, like it handles link itself.
+    "mute": (12, 0), "page": (12, 1), "creator": (12, 2), "link": (12, 3),
 }
 # DIAL_FIELDS: name -> (offset, kind). The 4 MAIN dials are endless rotary encoders (like the
 # counters), reported as little-endian FLOAT32 (clamped value ~0..10000) → driven RELATIVELY
@@ -134,7 +135,7 @@ N_LANES = 4                      # main lanes
 LANE_DIALS = ["dial1", "dial2", "dial3", "dial4"]
 LANE_PUSHES = ["push1", "push2", "push3", "push4"]
 ACTION_BTNS = ["act1", "act2", "act3", "act4"]
-GLOBAL_BTNS = ["creator", "audience", "link", "mute", "page"]   # right-side, config-actioned
+GLOBAL_BTNS = ["creator", "link", "mute", "page"]   # right-side, config-actioned
 
 
 # Per-track mix levels in the telemetry: 8 x f32 (0..10000) for each of the two on-device mixes.
@@ -142,8 +143,8 @@ GLOBAL_BTNS = ["creator", "audience", "link", "mute", "page"]   # right-side, co
 CREATOR_OFF, AUDIENCE_OFF, N_TRACKS = 16, 48, 8
 # "hw:<track>" lanes are mixed by the device itself: the knob/push act in firmware, the host only
 # shows the levels and must never touch a PipeWire volume for them.
-HW_TRACKS = {"mic": 0, "linein": 1, "system": 3, "game": 4, "chat": 5, "music": 6, "aux": 7}
-HW_LABELS = {"mic": "XLR-Mikrofon", "linein": "Line In", "system": "System", "game": "Spiel",
+HW_TRACKS = {"mic": 0, "linein": 1, "optical": 2, "system": 3, "game": 4, "chat": 5, "music": 6, "aux": 7}
+HW_LABELS = {"mic": "XLR-Mikrofon", "linein": "Line In", "optical": "Optisch", "system": "System", "game": "Spiel",
              "chat": "Chat", "music": "Musik", "aux": "Aux"}
 TRACK_NONE = 9                   # "no device track on this knob" (value the Windows app sends)
 MIC_SOURCE = "Hercules_XLR_Pure"
@@ -155,6 +156,24 @@ def hw_sink(track):
     """PipeWire output that feeds a device track, or None (mic / line-in have no output)."""
     from xlr_source import SINKS
     return SINKS[track][0] if track in SINKS else None
+
+
+def hw_state(lane):
+    """{"muted": bool} of the PipeWire side of an "hw:" lane, None if it has none. Runs pactl."""
+    t = hw_track(lane)
+    if t == "mic":
+        out = audio._pactl("get-source-mute", MIC_SOURCE)
+    elif t and hw_sink(t):
+        out = audio._pactl("get-sink-mute", hw_sink(t))
+    else:
+        return None
+    return {"muted": out.strip().endswith("yes")}
+
+
+def unmapped_bytes(f):
+    """The telemetry bytes no known control uses, for finding the right-side buttons (--debug)."""
+    return (bytes(f[8:12]) + bytes((f[12], f[13] & 0xF0, f[14] & 0xF0, f[15]))
+            + bytes(f[92:TELEM_LEN]))
 
 
 def lane_tracks(lanes):
@@ -232,6 +251,7 @@ class ControlMap:
         s = cfg.get("stream200", {}) or {}
         actions = {n: "none" for n in GLOBAL_BTNS}
         actions["page"] = "page:next"       # the next-page button switches pages by default
+        actions["mute"] = "mute:all"        # the speaker button, like in the Windows app
         for b in s.get("buttons", []) or []:
             n = b.get("name")
             if n in GLOBAL_BTNS:
@@ -491,6 +511,7 @@ class _Daemon:
         self.worker = worker
         self.verbose = verbose
         self.page = 0
+        self.mutes = None                   # mutes.Mutes of this session
         self.levels = None                  # (creator, audience) percent, from the telemetry
 
     def _lanes(self):
@@ -521,7 +542,10 @@ class _Daemon:
                                       if self.pages else self.page))
         elif scheme == "mute":
             track = hw_track(arg)
-            if track == "mic":                  # only what Discord & co. receive, not the monitor
+            if arg == "all":
+                if self.mutes:
+                    self.mutes.toggle_all()
+            elif track == "mic":                # PC side; the device follows via _StummWaechter
                 self.worker.q.put(("mute", "mic:" + MIC_SOURCE))
             elif track and hw_sink(track):
                 self.worker.q.put(("button", "cmd:pactl set-sink-mute %s toggle" % hw_sink(track)))
@@ -720,17 +744,6 @@ class _StatusAnzeige(_th.Thread):
         k = max(0, min(n, int(round((db + 60) / 60.0 * n))))
         return "#" * k + "." * (n - k)
 
-    @staticmethod
-    def _hw_zustand(lane):
-        t = hw_track(lane)
-        if t == "mic":
-            out = audio._pactl("get-source-mute", MIC_SOURCE)
-        elif t and hw_sink(t):
-            out = audio._pactl("get-sink-mute", hw_sink(t))
-        else:
-            return None
-        return {"muted": out.strip().endswith("yes")}
-
     def _zeichnen(self):
         with self.lock:
             if self.lanes is None:
@@ -788,7 +801,7 @@ class _StatusAnzeige(_th.Thread):
                 try:
                     lanes = list(self.dmn._lanes())
                     snap = audio_snapshot()
-                    zust = [self._hw_zustand(m) if is_hw(m) else lane_state(m, snap) if m else None
+                    zust = [hw_state(m) if is_hw(m) else lane_state(m, snap) if m else None
                             for m in lanes]
                     with self.lock:
                         self.lanes, self.zust = lanes, zust
@@ -988,6 +1001,64 @@ class _Zuordner(_th.Thread):
             pass
 
 
+class _StummWaechter(_th.Thread):
+    """Knows which lanes of the current page are muted, whoever muted them. `stand` = (page,
+    lanes: four bools, action buttons: four bools) or None; `mikro` = microphone muted. The
+    device loop reads them and never waits for pactl."""
+
+    def __init__(self, dmn, dbg):
+        super().__init__(daemon=True)
+        self.dmn, self.dbg = dmn, dbg
+        self.stand = None
+        self.mikro = None
+        self.neu = _th.Event()
+        self.ende = _th.Event()
+        self.proc = None
+
+    def lesen(self):
+        page, lanes = self.dmn.page, list(self.dmn._lanes())
+        lanes += [b[5:] if b.startswith("mute:") and b != "mute:all" else ""
+                  for b in self.dmn._page_buttons()]
+        snap = audio.audio_snapshot() if any(m and not is_hw(m) for m in lanes) else None
+        z = {m: hw_state(m) if is_hw(m) else audio.lane_state(m, snap) for m in set(lanes) if m}
+        z = tuple(bool((z.get(m) or {}).get("muted")) for m in lanes)
+        self.mikro = hw_state("hw:mic")["muted"]
+        self.stand = (page, z[:N_LANES], z[N_LANES:])
+
+    def _hoeren(self):
+        try:
+            for line in self.proc.stdout:
+                if "sink" in line or "source" in line:      # also sink-input; not "client"
+                    self.neu.set()
+        except Exception:
+            pass
+
+    def run(self):
+        try:
+            self.proc = _sp.Popen(["pactl", "subscribe"], stdout=_sp.PIPE, stderr=_sp.DEVNULL, text=True,
+                                 env=audio.PACTL_ENV)
+            _th.Thread(target=self._hoeren, daemon=True).start()
+        except Exception as e:
+            self.dbg.log("MUTE subscribe failed: %s", e)
+        while not self.ende.is_set():
+            self.neu.clear()
+            try:
+                self.lesen()
+            except Exception as e:
+                self.dbg.log("MUTE error: %s", e)
+            self.ende.wait(0.2)              # at most five reads a second
+            self.neu.wait()
+
+    def stop(self):
+        self.ende.set()
+        self.neu.set()
+        try:
+            if self.proc:
+                self.proc.terminate()
+        except Exception:
+            pass
+
+
 def _publish(path, state):
     """Tell the tray whether a device is being served ('active') or not ('idle')."""
     try:
@@ -1114,6 +1185,12 @@ def _session(cfg, tr, dbg, panel=None):
     _zuordner.start()
     tracks = None                               # device tracks currently on the 4 knobs
     shown = None                                # page currently on the display
+    muted = OPEN_LANES = (False,) * N_LANES     # knobs currently drawn as muted
+    import mutes as _mutes
+    dmn.mutes = _mutes.Mutes(dbg.log)
+    _stumm = _StummWaechter(dmn, dbg)
+    _stumm.start()
+    raw, debug_raw = None, 2000                 # log at most this many changes per session
     state = new_state(cps, dial_step)
     state["sign"] = -1 if s200.get("invert_dials", False) else 1
     seq = 1
@@ -1127,14 +1204,37 @@ def _session(cfg, tr, dbg, panel=None):
                 seq = tr.assign_tracks(want, seq)
                 tracks = want
                 dbg.log("TRACKS %s", list(want))
-            if panel and shown != dmn.page:
-                seq = panel.show(tr, dmn.page, seq)
-                shown = dmn.page
+            if shown != dmn.page:
+                if panel:
+                    seq = panel.show(tr, dmn.page, seq)
+                shown, muted = dmn.page, OPEN_LANES
+                _stumm.neu.set()
+            if _stumm.mikro is not None:
+                dmn.mutes.follow_mic(_stumm.mikro)
+            st = _stumm.stand
+            if st and st[0] == shown:
+                now_muted = tuple(m or (t != TRACK_NONE and dmn.mutes.lane(t))
+                                  for m, t in zip(st[1], tracks))
+                if panel and now_muted != muted:
+                    seq = panel.mark(tr, shown, muted, now_muted, seq)
+                muted = now_muted
+                used = sum(1 << i for i, b in enumerate(dmn._page_buttons()) if b and b != "none")
+                red = sum(1 << i for i, m in enumerate(st[2]) if m)
+                dmn.mutes.light(0xF, used & ~red, red)
+            if n_telem:
+                dmn.mutes.light(_mutes.LED_SPEAKER,
+                                _mutes.LED_SPEAKER if dmn.mutes.mask == _mutes.ALL else 0, 0)
+            seq = dmn.mutes.pump(tr, seq, next_seq)
             frame = tr.poll(seq)
             seq = next_seq(seq)
             n_poll += 1
             if valid_telemetry(frame):
                 n_telem += 1
+                dmn.mutes.mask = _mutes.device_mask(frame)
+                if debug_raw and unmapped_bytes(frame) != raw:
+                    raw = unmapped_bytes(frame)
+                    debug_raw -= 1
+                    dbg("RAW 8-15=%s 92-103=%s", raw[:8].hex(), raw[8:].hex())
                 lv = mix_levels(frame)
                 if lv != dmn.levels:
                     dbg("LEVELS creator=%s audience=%s", lv[0], lv[1])
@@ -1167,6 +1267,7 @@ def _session(cfg, tr, dbg, panel=None):
         dbg.log("STREAM200 daemon stop polls=%d telemetry=%d events=%d", n_poll, n_telem, n_ev)
         _halter.stop()
         _zuordner.stop()
+        _stumm.stop()
         if _status:
             _status.stop()
         worker.q.put(None)                       # stop the worker thread

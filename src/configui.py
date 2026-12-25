@@ -50,7 +50,7 @@ CLIP_FRAC = 16.0 / 121.0                                   # firmware-fixed clip
 
 COLOR_NAMES = ["red", "orange", "amber", "yellow", "lime", "green", "teal", "cyan",
                "blue", "purple", "violet", "magenta", "pink", "discord", "white", "grey"]
-SPECIAL_MATCHES = ["hw:mic", "hw:system", "hw:chat", "hw:game", "hw:music", "hw:aux", "hw:linein",
+SPECIAL_MATCHES = ["hw:mic", "hw:system", "hw:chat", "hw:game", "hw:music", "hw:aux", "hw:linein", "hw:optical",
                    "default", "master", "mic", "browser", "game"]
 PAGE_ARGS = ["next", "prev", "1", "2", "3", "4"]
 ACTION_SCHEMES = ["mute", "cmd", "page", "none"]
@@ -63,7 +63,7 @@ ACTION_SCHEMES = ["mute", "cmd", "page", "none"]
 # edited here. (Layout confirmed by the maintainer, 2026-06-18. The buttons + headphone ring have
 # status LEDs; driving those is future work — the op-0x08 LED output format is still undecoded.)
 S200_BUTTONS = [("mute", "Mute"), ("link", "Link"), ("page", "Next page"),
-                ("creator", "Creator"), ("audience", "Audience")]
+                ("creator", "Creator / Audience")]
 S200_DIALS = [("headset", "Headset")]
 # sample meter heights per lane: mostly quiet (only the lane's own colour), one loud
 # enough to reach the warning band + clip zone — so orange/red read as a peak, not the norm
@@ -91,6 +91,7 @@ UI_TIPS = {
     "vu": "Show live VU meter bars — read-only metering of each lane's own audio.",
     "vu_scale": "Scale each bar by the lane's volume: a full signal tops out at the volume "
         "level (muted lane → no bar), like the vendor UI. Off = absolute level.",
+    "stereo_as_one": "Fill the thin gap between the left and right level so they look like one bar.",
     "mute_blink": "When a lane is muted, blink its action-button LED.",
     "vu_gain": "Input gain applied before metering — higher makes the bars react sooner.",
     "vu_release": "Bar fall smoothing per frame: 0 = raw/snappy, 0.95 = very slow.",
@@ -614,6 +615,7 @@ class ConfigUI:
         # untouched. Edit the file to toggle the tray icon.
         for key, lbl, dflt in [("vu", "VU meters", True),
                                ("vu_scale", "Scale bar by volume", True),
+                               ("stereo_as_one", "Stereo as one bar", True),
                                ("mute_blink", "Mute → button LED blink", True),
                                ("check_updates", "Check for updates on startup", True)]:
             var = tk.BooleanVar(value=bool(ui.get(key, dflt)))
@@ -666,8 +668,8 @@ class ConfigUI:
                   font=("TkDefaultFont", 10, "bold")).pack(anchor="w")
         note = ("These are the right-side additions only. The 4 main dials and action buttons "
                 "are set per page in the page tabs. Set what each button does and which audio "
-                "lane the headphone dial controls. The buttons have no effect yet: their "
-                "position in the device data is still unknown.")
+                "lane the headphone dial controls. mute:all switches every track in "
+                "the device; link and creator/audience also keep their built-in function.")
         ttk.Label(f, text=note, foreground="#777", justify="left",
                   wraplength=560).pack(anchor="w", pady=(2, 8))
 
@@ -684,7 +686,7 @@ class ConfigUI:
                 row=0, column=c, padx=3, pady=2, sticky="w")
         for r, (name, label) in enumerate(S200_BUTTONS):
             b = by_b.get(name, {})
-            default = "page:next" if name == "page" else "none"
+            default = {"page": "page:next", "mute": "mute:all"}.get(name, "none")
             rv = {"name": name,                          # fixed — the hardware label, not editable
                   "action": tk.StringVar(value=b.get("action", default))}
             self.s200_vars["buttons"].append(rv)

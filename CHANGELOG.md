@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **The display shows your configuration:** background (`[ui] background`, colour or picture), icons,
   names and bar colours of each page. A display problem never stops the audio part.
+- **Muted knobs turn grey on the display** and their level bars go dark, also when muted elsewhere.
+- **Page and speaker button work.** Page turns the page, the speaker button mutes all tracks in the
+  device (`mute:all`). The button LEDs show what is muted.
+- **Muting the microphone also mutes it inside the device**, in both mixes.
+- New lane `hw:optical`.
+- `[ui] stereo_as_one` (default on) makes the left and right level look like one bar.
 - **The Stream 200 XLR can be unplugged and plugged back in** while the program runs, and the program
   can start without it. The tray icon is now available for it too.
 - **Stream 200 XLR: the four knobs drive the mixer inside the device.** New `hw:<track>` lanes

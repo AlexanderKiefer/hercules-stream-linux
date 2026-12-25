@@ -13,7 +13,7 @@ The device mixes 8 tracks itself into two mixes: **creator** (what you hear) and
 stream). Its Creator/Audience button selects which mix the knobs change and which one the headphones
 play. The host only assigns tracks to knobs.
 
-- **Tracks:** 0 microphone, 1 line in, 2 unknown, 3 system, 4 game, 5 chat, 6 music, 7 aux; 9 = none.
+- **Tracks:** 0 microphone, 1 line in, 2 optical, 3 system, 4 game, 5 chat, 6 music, 7 aux; 9 = none.
 - **Levels in the telemetry:** 8 × f32 (0..10000) at byte 16 (creator) and byte 48 (audience).
 - **Assignment:** op-0x05 type 2, bytes 20–23 = track per knob (`Transport.assign_tracks`), sent at
   start and on a page change.
@@ -25,20 +25,28 @@ the microphone source for other apps. `src/xlr_source.py` creates that source an
 `_Zuordner` moves streams listed in `[stream200] routes` and re-checks each for 15 s, because Discord
 was seen falling back to the default output. Moving a stream twice within ~0.1 s also causes that.
 
-## Telemetry map (`BUTTON_BITS` / `DIAL_FIELDS` — code, not user config, not guessed)
+## Telemetry map
 
-Each physical control's telemetry bit/offset lives in `src/stream200.py`, recovered by
-time-correlating the full pcap's labeled UAC2 events against the telemetry:
+104-byte reply to op 0x01, from captures and tests on the device. Tables in `src/stream200.py`.
 
-- 4 endless main dials; headset = a bounded absolute u8 pot @92.
-- byte-14 bits 0–3 = the 4 push-to-mute; byte-13 bits 0–3 = the 4 action buttons (act1..4,
-  recovered 2026-06-19 from the capture's labeled press order); byte-12 bits 0–3 = the 4 main dials
-  turning.
-- Still `None` until pinned on a real device: the **5 right-side deck buttons**
-  (creator / audience / link / mute / page — they leave no clear telemetry edge in the capture). `dev/src-re/stream200_probe.py input` prints the recovered map plus
-  ready-to-paste entries.
+- byte 12: 0 = speaker (mute), 1 = page, 2 = creator/audience, 3 = link
+- byte 13 bits 0–3 = action buttons 1–4; byte 14 bits 0–3 = knob pushes 1–4
+- bytes 16–47 / 48–79 = creator / audience level per track, float 0..10000
+- byte 80 = headphone dial (float 0..10000); bytes 84–91 = knobs 1–4, 16-bit counters
+- byte 97 bit 0 = selected mix: 1 creator, 0 audience
+- bytes 100–101 = active mute switches (see below)
 
-Audio control (knobs/buttons → PipeWire) works once the table is filled.
+Creator/audience and link work inside the device without any command from the host.
+
+## Mutes and LEDs (`src/mutes.py`)
+
+- **op 0x04 type 4:** byte 32 = switch, byte 36 = the same bit to mute or 0 to release. Bits 0–7 = tracks
+  in the creator mix, 8–15 = tracks in the audience mix. The Windows app sends one switch per frame.
+- **op 0x04 type 2:** gain in dB (float, byte 28) for the bits in byte 24. Not used here.
+- **op 0x06 type 1:** button LEDs: bytes 16 / 20 / 24 = mask / normal / muted. Bits 0–3 = action buttons,
+  16 = speaker. Bit 15 is set by the Windows app at start, meaning unknown.
+- **op 0x05 type 0x20 / 0x40:** level (bytes 60, 64: 0..100) and volume mark (byte 68: 0..10000) per knob,
+  sent by the Windows app. Not used here.
 
 ## Display
 

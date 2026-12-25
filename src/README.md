@@ -10,6 +10,7 @@ and runtime: [../docs/RUNTIME.md](../docs/RUNTIME.md).
 | `xlr_source.py` | Microphone source and one output per device track. |
 | `audio.py` | `pactl` backend: streams, volume, mute, button actions. |
 | `panel.py` | Draws the display: background, icons, labels, bar colours. |
+| `mutes.py` | Mute switches and button LEDs inside the device. |
 | `sm200.py` | Splits display data into USB frames. |
 | `render.py` | Icons and labels as pixels, colour names (display and editor). |
 | `configui.py` | Config editor (Tkinter). |
