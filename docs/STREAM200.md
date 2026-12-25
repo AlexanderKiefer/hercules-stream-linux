@@ -23,6 +23,24 @@ op-0x01 telemetry poll (decoded / capture-constant only). `src/devices.py` detec
   a 200 is attached or already configured (hidden override `[stream200] show_tab = true` forces it
   on a device-less dev machine; the daemon ignores it).
 
+## On-device mixer (`hw:` lanes, hardware-verified 2026-12-25)
+
+The device mixes 8 tracks itself into two mixes: **creator** (what you hear) and **audience** (the
+stream). Its Creator/Audience button selects which mix the knobs change and which one the headphones
+play. The host only assigns tracks to knobs.
+
+- **Tracks:** 0 microphone, 1 line in, 2 unknown, 3 system, 4 game, 5 chat, 6 music, 7 aux; 9 = none.
+- **Levels in the telemetry:** 8 × f32 (0..10000) at byte 16 (creator) and byte 48 (audience).
+- **Assignment:** op-0x05 type 2, bytes 20–23 = track per knob (`Transport.assign_tracks`), sent at
+  start and on a page change.
+- **Playback channels:** AUX0/1 system, 2/3 game, 4/5 chat, 6/7 music, 8/9 aux.
+- **Capture channels:** AUX0/1 audience mix, 2/3 creator mix, 4/5 microphone, 6/7 line in, 8/9 aux.
+
+A `hw:<track>` lane never touches a PipeWire volume. `mute:hw:mic` mutes only `Hercules_XLR_Pure`,
+the microphone source for other apps. `src/xlr_source.py` creates that source and the track outputs.
+`_Zuordner` moves streams listed in `[stream200] routes` and re-checks each for 15 s, because Discord
+was seen falling back to the default output. Moving a stream twice within ~0.1 s also causes that.
+
 ## Telemetry map (`BUTTON_BITS` / `DIAL_FIELDS` — code, not user config, not guessed)
 
 Each physical control's telemetry bit/offset lives in `src/stream200.py`, recovered by
@@ -54,6 +72,7 @@ captured display frame byte-exact.
 | Module | Role |
 |---|---|
 | `src/stream200.py` | Bulk-IF3 transport + op-0x01 telemetry decode + control map (`BUTTON_BITS` / `DIAL_FIELDS`) + the 200 daemon (`run`). `python3 src/stream200.py selftest` (offline); `info` / `run -c config.toml`. |
+| `src/xlr_source.py` | Creates the microphone source and the track outputs. `python3 src/xlr_source.py` = offline node-lookup test. |
 | `src/sm200.py` | Builds the 200's bulk-OUT display frames from intent (no CRC). `python3 src/sm200.py` = byte-match acceptance tests. |
 
 Remaining 200 work is hardware-gated: fill the control map, decode the display payloads (then feed

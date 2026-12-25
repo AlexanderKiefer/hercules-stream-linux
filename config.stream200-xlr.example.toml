@@ -71,14 +71,18 @@ tray           = true   # system-tray icon: config quick-open, start-at-login to
 
 [[pages]]
 name  = "Main"
-lanes = ["", "default", "Discord", "game"]          # encoders 1..4
-buttons = ["mute:mic:hercules", "mute:default", "mute:Discord", "mute:game"]
+# "hw:<track>" = a track mixed inside the device (mic, linein, system, game, chat, music, aux): the
+# knob sets its creator/audience level there, the software only displays it. Playback reaches a track
+# through the matching output Hercules_System / _Game / _Chat / _Music / _Aux.
+# mute:hw:mic mutes only the Discord source (Hercules_XLR_Pure), not the monitoring.
+lanes = ["hw:mic", "hw:system", "hw:chat", "hw:game"]    # encoders 1..4
+buttons = ["mute:hw:mic", "mute:hw:system", "mute:hw:chat", "mute:hw:game"]
 # ui.py display fields (optional): icon = a name from the icons/ folder ("music" finds
 # icons/music.svg) OR an explicit file path for custom icons ("~/Pictures/me.png",
 # "/opt/art/cat.svg" — abs/~/$VAR/repo-relative). See icons/README.md. "" clears the slot.
 # labels default to the lane strings.
 icons         = ["mic", "volume", "voice", "game"]
-labels        = ["XLR", "Master", "Discord", "Game"]
+labels        = ["XLR", "System", "Discord", "Game"]
 # VU bar color per lane: "#rgb", "#rrggbb", or a name (red, orange, amber, yellow, lime,
 # green, teal, cyan, blue, purple/violet, magenta, pink, discord, white, grey).
 # A lane entry may also be a LIST of up to 16 colors = a vertical gradient (bottom->top),
@@ -86,7 +90,7 @@ labels        = ["XLR", "Master", "Discord", "Game"]
 # zone from [ui] always sit on top of the body color.
 colors        = ["red", "blue", "discord", "green"]
 button_icons  = ["mic-mute", "volume-mute", "volume-mute", "volume-mute"]
-button_labels = ["Mute XLR", "Mute Master", "Mute Discord", "Mute Game"]
+button_labels = ["Mute XLR", "Mute System", "Mute Discord", "Mute Game"]
 
 [[pages]]
 name  = "Media"
@@ -116,6 +120,9 @@ button_labels = ["Mute Spot.", "Mute Brws.", "", "Next"]
 # ---------------------------------------------------------------------------
 [stream200]
 poll_hz = 50    # telemetry poll rate (Hz)
+# Streams moved automatically to a track output when they start (same match syntax as lanes).
+# "" switches a route off.
+routes = { chat = "Discord", game = "game" }
 # dial_step = 64.0   # (advanced) float-units of dial movement per volume step. The dials report
 #                    # IEEE-754 float values (capture-derived); this calibrates sensitivity once
 #                    # you have hardware. Lower = more sensitive. Default 64.0.

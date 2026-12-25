@@ -249,14 +249,54 @@ def _check_tools():
     sys.exit("missing host tools: %s — %s" % (", ".join(missing), manual))
 
 
+def template_path(desc=None):
+    """Bundled default config: a detected Stream 200 XLR has its own, else the Stream 100's."""
+    return os.path.join(ROOT, "config.stream200-xlr.example.toml"
+                        if desc is not None and desc.kind == "stream200"
+                        else "config.example.toml")
+
+
+def refresh_config(cfgpath, template):
+    """Update an UNEDITED config to the bundled template; never touch one the user changed.
+
+    `<config>.default` holds the SHA-256 of the default last installed. The config counts as
+    unedited only if it still has exactly that content. Returns "current" / "updated" / "kept"."""
+    import datetime
+    import hashlib
+    with open(template, "rb") as f:
+        new = f.read()
+    with open(cfgpath, "rb") as f:
+        old = f.read()
+    marker = cfgpath + ".default"
+    try:
+        with open(marker) as f:
+            known = f.read().strip()
+    except OSError:
+        known = ""
+    digest = hashlib.sha256(new).hexdigest()
+    if old != new:
+        if hashlib.sha256(old).hexdigest() != known:
+            print("Own configuration kept: %s (bundled default: %s)" % (cfgpath, template))
+            return "kept"
+        backup = "%s.%s.bak" % (cfgpath, datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
+        shutil.copy2(cfgpath, backup)
+        with open(cfgpath, "wb") as f:
+            f.write(new)
+        print("Default configuration updated: %s (previous: %s)"
+              % (os.path.basename(template), backup))
+    if known != digest:
+        try:
+            with open(marker, "w") as f:
+                f.write(digest + "\n")
+        except OSError:
+            pass                        # read-only config dir: the config just counts as edited
+    return "current" if old == new else "updated"
+
+
 def _check_config(cfgpath, desc=None):
     if os.path.exists(cfgpath):
         return
-    # A detected Stream 200 XLR gets its own defaults; other/no device keeps Stream 100.
-    template = ("config.stream200-xlr.example.toml"
-                if desc is not None and desc.kind == "stream200"
-                else "config.example.toml")
-    example = os.path.join(ROOT, template)
+    example = template_path(desc)
     if not os.path.isfile(example):
         sys.exit("missing bundled config template: %s" % example)
     # Non-interactive runs self-heal silently: a default config is harmless and the

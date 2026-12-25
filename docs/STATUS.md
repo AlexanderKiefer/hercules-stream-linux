@@ -52,7 +52,10 @@ it's load-bearing wire-format, update [PROTOCOL.md](PROTOCOL.md) too.
   gradient (page `colors`, up to 16 stops), plus an absolute warning band and clip/cap/background
   colors (`[ui]` keys `vu_clip_color` / `vu_band_color` / `vu_band_from` / `vu_cap_color` /
   `vu_bg_color`).
-- **Stream 200 XLR (06f8:e054): experimental, NOT hardware-verified** ⚠️ — the daemon auto-detects
+- **Stream 200 XLR on-device mixer** — knobs 1–4 (microphone monitoring, system, Discord, game), both
+  mixes, automatic routing and restart verified on hardware (SteamOS, 2026-12-25). Not verified: mute
+  buttons, page change, other distributions. See [STREAM200.md](STREAM200.md).
+- **Stream 200 XLR (06f8:e054): experimental, rest NOT hardware-verified** ⚠️ — the daemon auto-detects
   the variant (`src/devices.py`) and dispatches to `src/stream200.py` (its own bulk-IF3 transport
   + telemetry poll). Audio control (knobs/buttons → PipeWire) and config support for the extra
   buttons/dials (`[stream200]` section + config-editor **200 XLR** tab) are implemented; the tester

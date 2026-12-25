@@ -150,6 +150,49 @@ ACTION_BTNS = ["act1", "act2", "act3", "act4"]
 GLOBAL_BTNS = ["creator", "audience", "link", "mute", "page"]   # right-side, config-actioned
 
 
+# Per-track mix levels in the telemetry: 8 x f32 (0..10000) for each of the two on-device mixes.
+# Verified 2026-12-25 against the Windows app (capture + screenshot: mic 0/100 %, line-in 43/98 %).
+CREATOR_OFF, AUDIENCE_OFF, N_TRACKS = 16, 48, 8
+# "hw:<track>" lanes are mixed by the device itself: the knob/push act in firmware, the host only
+# shows the levels and must never touch a PipeWire volume for them.
+HW_TRACKS = {"mic": 0, "linein": 1, "system": 3, "game": 4, "chat": 5, "music": 6, "aux": 7}
+HW_LABELS = {"mic": "XLR-Mikrofon", "linein": "Line In", "system": "System", "game": "Spiel",
+             "chat": "Chat", "music": "Musik", "aux": "Aux"}
+TRACK_NONE = 9                   # "no device track on this knob" (value the Windows app sends)
+MIC_SOURCE = "Hercules_XLR_Pure"
+# Streams the daemon moves to a track output: (sink track, lane match), first hit wins.
+ROUTES_DEFAULT = {"chat": "Discord", "game": "game"}
+
+
+def hw_sink(track):
+    """PipeWire output that feeds a device track, or None (mic / line-in have no output)."""
+    from xlr_source import SINKS
+    return SINKS[track][0] if track in SINKS else None
+
+
+def lane_tracks(lanes):
+    """Device track per knob for one page; lanes driven by the host get TRACK_NONE."""
+    return bytes(HW_TRACKS.get(hw_track(m), TRACK_NONE) for m in (list(lanes) + [""] * 4)[:4])
+
+
+def hw_track(lane):
+    """Track name of a "hw:<track>" lane, or None for every other lane."""
+    s = (lane or "").strip().lower()
+    return s[3:] if s.startswith("hw:") and s[3:] in HW_TRACKS else None
+
+
+def is_hw(lane):
+    return (lane or "").strip().lower().startswith("hw:")
+
+
+def mix_levels(frame):
+    """(creator, audience) track levels in percent from one telemetry frame."""
+    def block(off):
+        return tuple(max(0, min(100, int(round(v / 100.0))))
+                     for v in struct.unpack_from("<%df" % N_TRACKS, frame, off))
+    return block(CREATOR_OFF), block(AUDIENCE_OFF)
+
+
 def _mapped(table):
     """(name, loc) for every control with a known location (skips the None placeholders)."""
     return [(n, loc) for n, loc in table.items() if loc is not None]
@@ -314,6 +357,8 @@ MIC_INIT_PACKETS = [   # Geraetestart: 12x op03 + 1x op04 (Mikrofon an), 5x op05
     "480000000105150000000000400000000300000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000010270000",
 ]
 
+TRACK_ASSIGN_PACKET = MIC_INIT_PACKETS[13]
+
 
 class Transport:
     """Bulk vendor-interface transport for the 200 XLR. Open claims IF3 only (never the UAC2
@@ -405,6 +450,16 @@ class Transport:
                 raise RuntimeError("XLR-Initialisierung unvollstaendig") from exc
             time.sleep(0.02)
 
+    def assign_tracks(self, tracks, seq):
+        """Put device tracks on the 4 knobs (op-0x05 type 2, bytes 20-23 — the init constant with
+        only the track numbers replaced). Returns the next seq."""
+        p = bytearray(bytes.fromhex(TRACK_ASSIGN_PACKET))
+        p[6] = seq & 0xFF
+        p[20:24] = bytes(tracks)
+        self.write(bytes(p))
+        self.read_in(512, timeout=400)
+        return next_seq(seq)
+
     def write(self, buf):
         self.dev.write(EP_OUT, buf, timeout=800)
         if self.maxout and len(buf) % self.maxout == 0:
@@ -445,6 +500,7 @@ class _Daemon:
         self.worker = worker
         self.verbose = verbose
         self.page = 0
+        self.levels = None                  # (creator, audience) percent, from the telemetry
 
     def _lanes(self):
         if not self.pages:
@@ -473,7 +529,13 @@ class _Daemon:
                 print("page -> %s" % (self.pages[self.page].get("name", self.page)
                                       if self.pages else self.page))
         elif scheme == "mute":
-            self.worker.q.put(("mute", arg))
+            track = hw_track(arg)
+            if track == "mic":                  # only what Discord & co. receive, not the monitor
+                self.worker.q.put(("mute", "mic:" + MIC_SOURCE))
+            elif track and hw_sink(track):
+                self.worker.q.put(("button", "cmd:pactl set-sink-mute %s toggle" % hw_sink(track)))
+            elif not is_hw(arg):
+                self.worker.q.put(("mute", arg))
         elif scheme == "cmd":
             self.worker.q.put(("button", action))
         elif self.verbose:
@@ -486,7 +548,7 @@ class _Daemon:
                 return                          # act on the press edge only
             if name in LANE_PUSHES:             # dial push -> mute that lane (like the 100)
                 lane = self._lanes()[LANE_PUSHES.index(name)]
-                if lane:
+                if lane and not is_hw(lane):
                     self.worker.q.put(("mute", lane))
             elif name in ACTION_BTNS:           # action button -> this page's button action
                 self._action(self._page_buttons()[ACTION_BTNS.index(name)])
@@ -495,7 +557,7 @@ class _Daemon:
         elif kind == "dial":                    # endless encoder -> RELATIVE volume change
             if name in LANE_DIALS:              # main lane dial -> that page-lane's volume
                 lane = self._lanes()[LANE_DIALS.index(name)]
-                if lane:
+                if lane and not is_hw(lane):
                     self.worker.q.put(("vol", lane, val * self.step))
         elif kind == "dial_abs":                # bounded pot -> ABSOLUTE volume (% = position)
             if name == "headset" and self.cm.headset_lane:
@@ -521,6 +583,13 @@ class _Pegelmesser:
     def _quelle(lane):
         if not lane or lane == "unbelegt":
             return None
+        if is_hw(lane):
+            sink = hw_sink(hw_track(lane))
+            if sink:
+                return (("-d", sink + ".monitor", "--channels=2"),)
+            if hw_track(lane) != "mic":
+                return None
+            lane = "mic:hercules"            # read-only meter on the hardware source
         if lane.startswith("mic"):
             muster = lane.partition(":")[2].lower() or "hercules"
             out = _sp.run(["pactl", "list", "short", "sources"], capture_output=True, text=True).stdout
@@ -661,6 +730,17 @@ class _StatusAnzeige(_th.Thread):
         k = max(0, min(n, int(round((db + 60) / 60.0 * n))))
         return "#" * k + "." * (n - k)
 
+    @staticmethod
+    def _hw_zustand(lane):
+        t = hw_track(lane)
+        if t == "mic":
+            out = S._pactl("get-source-mute", MIC_SOURCE)
+        elif t and hw_sink(t):
+            out = S._pactl("get-sink-mute", hw_sink(t))
+        else:
+            return None
+        return {"muted": out.strip().endswith("yes")}
+
     def _zeichnen(self):
         with self.lock:
             if self.lanes is None:
@@ -670,18 +750,26 @@ class _StatusAnzeige(_th.Thread):
             seite = d.pages[d.page].get("name", d.page + 1) if d.pages else "-"
             z.append("Hercules Stream 200 XLR   Seite: %s (%d/%d)" % (seite, d.page + 1, max(1, len(d.pages))))
             z.append("-" * 72)
-            z.append("Feld Spur           Lautst.  Pegel (-60..0 dB)       Zustand")
+            z.append("Feld Spur           Lautstärke   Pegel (-60..0 dB)       Zustand")
             for i in range(4):
                 m = self.lanes[i] if i < len(self.lanes) else ""
                 s = self.zust[i] if i < len(self.zust) else None
                 peg = self._balken(self.pegel.wert(i), 22)
                 if not m:
                     z.append(" %d   (nicht belegt)" % (i + 1))
+                elif is_hw(m):
+                    t = hw_track(m)
+                    lv = d.levels
+                    txt = ("C%3d%% A%3d%%" % (lv[0][HW_TRACKS[t]], lv[1][HW_TRACKS[t]])
+                           if t and lv else "-")
+                    z.append(" %d   %-14s %-11s [%s] %s" % (
+                        i + 1, HW_LABELS.get(t, m)[:14], txt, peg,
+                        "unbekannte Spur" if not t else "STUMM" if s and s.get("muted") else ""))
                 elif s is None or (s.get("dev") is None and s.get("si") is None):
-                    z.append(" %d   %-14s   -     [%s] nicht gefunden" % (i + 1, m[:14], peg))
+                    z.append(" %d   %-14s   -         [%s] nicht gefunden" % (i + 1, m[:14], peg))
                 else:
                     pct = max(0, min(100, int(s.get("pct") or 0)))
-                    z.append(" %d   %-14s %4d%%   [%s] %s" % (
+                    z.append(" %d   %-14s %4d%%       [%s] %s" % (
                         i + 1, m[:14], pct, peg, "STUMM" if s.get("muted") else ""))
             z.append("-" * 72)
             z.append("Tasten: " + " | ".join("%d %s" % (i + 1, t or "-") for i, t in enumerate(d._page_buttons())))
@@ -710,7 +798,8 @@ class _StatusAnzeige(_th.Thread):
                 try:
                     lanes = list(self.dmn._lanes())
                     snap = audio_snapshot()
-                    zust = [lane_state(m, snap) if m else None for m in lanes]
+                    zust = [self._hw_zustand(m) if is_hw(m) else lane_state(m, snap) if m else None
+                            for m in lanes]
                     with self.lock:
                         self.lanes, self.zust = lanes, zust
                     self.pegel.setzen(lanes)
@@ -790,7 +879,8 @@ class _LautstaerkeHalter(_th.Thread):
         except Exception:
             self.bekannt = set()
         try:
-            self.proc = _sp.Popen(["pactl", "subscribe"], stdout=_sp.PIPE, stderr=_sp.DEVNULL, text=True)
+            self.proc = _sp.Popen(["pactl", "subscribe"], stdout=_sp.PIPE, stderr=_sp.DEVNULL, text=True,
+                                 env=S.PACTL_ENV)
             _th.Thread(target=self._lesen, daemon=True).start()
         except Exception:
             self.proc = None
@@ -809,6 +899,94 @@ class _LautstaerkeHalter(_th.Thread):
                     self.anwenden()
             except Exception:
                 pass
+
+    def stop(self):
+        self.ende.set()
+        self.neu.set()
+        try:
+            if self.proc:
+                self.proc.terminate()
+        except Exception:
+            pass
+
+
+class _Zuordner(_th.Thread):
+    """Moves matching playback streams to their track output (Discord -> Chat, games -> Game).
+    A new stream is moved and then watched for HOLD_S seconds: Discord was seen falling back to
+    the default sink right after the move. After that a manual choice is respected. Never
+    touches the default sink, volumes or mutes."""
+
+    HOLD_S = 15.0
+    SETTLE_S = 1.0      # a second move while the first is still settling makes the stream fall back
+
+    def __init__(self, routes, sinks, dbg):
+        super().__init__(daemon=True)
+        self.routes = [(hw_sink(t), m) for t, m in routes.items() if m and hw_sink(t) in sinks]
+        self.dbg = dbg
+        self.fertig = set()
+        self.halten = {}                    # stream index -> [sink, watch until, label, next check]
+        self.neu = _th.Event()
+        self.ende = _th.Event()
+        self.proc = None
+
+    def anwenden(self, items=None):
+        items = S.sink_inputs() if items is None else items
+        items = [si for si in items if not si["media"].startswith("Hercules_")]   # own remap streams
+        self.fertig &= {si["index"] for si in items}
+        for sink, match in self.routes:
+            for si in S.match_inputs(match, [x for x in items if x["index"] not in self.fertig]):
+                S._pactl("move-sink-input", str(si["index"]), sink)
+                self.fertig.add(si["index"])
+                name = si["app"] or si["binary"]
+                now = time.monotonic()
+                self.halten[si["index"]] = [sink, now + self.HOLD_S, name, now + self.SETTLE_S]
+                self.dbg.log("ROUTE #%d %s -> %s", si["index"], name, sink)
+
+    def nachpruefen(self):
+        """Move a freshly routed stream again if it left its output within the watch time."""
+        now = time.monotonic()
+        self.halten = {i: h for i, h in self.halten.items() if h[1] > now}
+        if not any(h[3] <= now for h in self.halten.values()):
+            return
+        def short(kind):
+            return [ln.split("\t") for ln in S._pactl("list", "short", kind).splitlines()]
+        sinks = {f[0]: f[1] for f in short("sinks") if len(f) > 1}
+        ist = {int(f[0]): sinks.get(f[1]) for f in short("sink-inputs") if len(f) > 1}
+        for i, h in list(self.halten.items()):
+            sink, _bis, name, ab = h
+            if i not in ist:
+                del self.halten[i]
+            elif ist[i] != sink and ab <= now:
+                h[3] = now + self.SETTLE_S
+                S._pactl("move-sink-input", str(i), sink)
+                self.dbg.log("ROUTE #%d %s again -> %s (was on %s)", i, name, sink, ist[i])
+
+    def _lesen(self):
+        try:
+            for line in self.proc.stdout:
+                if "sink-input" in line and ("'new'" in line or "'change'" in line):
+                    self.neu.set()
+        except Exception:
+            pass
+
+    def run(self):
+        if not self.routes:
+            return
+        try:
+            self.proc = _sp.Popen(["pactl", "subscribe"], stdout=_sp.PIPE, stderr=_sp.DEVNULL, text=True,
+                                 env=S.PACTL_ENV)
+            _th.Thread(target=self._lesen, daemon=True).start()
+        except Exception as e:
+            self.dbg.log("ROUTE subscribe failed: %s", e)
+        while not self.ende.is_set():
+            try:
+                self.anwenden()
+                self.nachpruefen()
+            except Exception as e:
+                self.dbg.log("ROUTE error: %s", e)
+            self.ende.wait(0.3)              # let a burst of events (and stream properties) settle
+            self.neu.wait(1.0 if self.halten else None)
+            self.neu.clear()
 
     def stop(self):
         self.ende.set()
@@ -844,6 +1022,7 @@ def run_daemon(cfg, cfgpath=None, debug=False):
     pid = tr.open()
     import xlr_source as _xlr_source
     _xlr_source.ensure_xlr_pure()
+    _sinks = _xlr_source.ensure_sinks()
     worker = AudioWorker(verbose, dbg)
     worker.start()                              # meter_factory stays None: no panel VU on 200
     dmn = _Daemon(cfg, worker, verbose)
@@ -872,6 +1051,9 @@ def run_daemon(cfg, cfgpath=None, debug=False):
         _status.start()
     _halter = _LautstaerkeHalter()
     _halter.start()
+    _zuordner = _Zuordner(dict(ROUTES_DEFAULT, **(s200.get("routes") or {})), _sinks, dbg)
+    _zuordner.start()
+    tracks = None                               # device tracks currently on the 4 knobs
     state = new_state(cps, dial_step)
     state["sign"] = -1 if s200.get("invert_dials", False) else 1
     seq = 1
@@ -880,11 +1062,20 @@ def run_daemon(cfg, cfgpath=None, debug=False):
     n_poll = n_telem = n_ev = 0
     try:
         while True:
+            want = lane_tracks(dmn._lanes())
+            if want != tracks:                   # start and every page change
+                seq = tr.assign_tracks(want, seq)
+                tracks = want
+                dbg.log("TRACKS %s", list(want))
             frame = tr.poll(seq)
             seq = next_seq(seq)
             n_poll += 1
             if valid_telemetry(frame):
                 n_telem += 1
+                lv = mix_levels(frame)
+                if lv != dmn.levels:
+                    dbg("LEVELS creator=%s audience=%s", lv[0], lv[1])
+                    dmn.levels = lv
                 for ev in decode_events(frame, state):
                     n_ev += 1
                     dbg("EVENT %s", ev)
@@ -914,6 +1105,7 @@ def run_daemon(cfg, cfgpath=None, debug=False):
     finally:
         dbg.log("STREAM200 daemon stop polls=%d telemetry=%d events=%d", n_poll, n_telem, n_ev)
         _halter.stop()
+        _zuordner.stop()
         if _status:
             _status.stop()
         tr.close()
@@ -1051,6 +1243,47 @@ def selftest(_args=None):
         routed = w.q.items == [("vol", "default", 3), ("mute", "default"),
                                ("button", "cmd:true"), ("mute", "default"),
                                ("setvol", "default", 50)]
+        # a device-mixed lane must never reach PipeWire: turn, push and mute action are all no-ops
+        hw = _W()
+        hd = _Daemon({"pages": [{"lanes": ["hw:mic", "default", "", ""],
+                                 "buttons": ["mute:hw:mic", "mute:hw:chat", "none", "none"]}]}, hw, False)
+        for e in (("dial", "dial1", -50), ("button", "push1", "press")):
+            hd.handle(e)
+        silent = not hw.q.items
+        for e in (("button", "act1", "press"), ("button", "act2", "press")):
+            hd.handle(e)
+        mutes, hw.q.items = hw.q.items, []
+        hd.handle(("dial", "dial2", 1))
+        lf = bytearray(TELEM_LEN)
+        struct.pack_into("<2f", lf, CREATOR_OFF, 0.0, 4300.0)
+        struct.pack_into("<2f", lf, AUDIENCE_OFF, 10000.0, 9800.0)
+        c, a = mix_levels(bytes(lf))
+        calls, saved_pactl = [], S._pactl
+        S._pactl = lambda *x: (calls.append(x), "")[1]
+        try:
+            zo = _Zuordner(ROUTES_DEFAULT, {"Hercules_Chat", "Hercules_Game"},
+                           type("D", (), {"log": lambda *x, **k: None})())
+            mk = lambda i, app, binary, media="": {"index": i, "app": app, "binary": binary, "media": media}
+            streams = [mk(1, "WEBRTC VoiceEngine", "Discord"), mk(2, "Firefox", "firefox-bin"),
+                       mk(3, "Game", "wine64-preloader"), mk(4, "", "", "Hercules_Game output")]
+            zo.anwenden(streams)
+            zo.anwenden(streams)                 # a stream is moved once only
+        finally:
+            S._pactl = saved_pactl
+        routed_ok = calls == [("move-sink-input", "1", "Hercules_Chat"),
+                              ("move-sink-input", "3", "Hercules_Game")]
+        tracks_ok = (lane_tracks(["hw:mic", "hw:system", "hw:chat", "hw:game"]) == bytes([0, 3, 5, 4])
+                     and lane_tracks(["spotify", ""]) == bytes([9] * 4))
+        mutes_ok = mutes == [("mute", "mic:Hercules_XLR_Pure"),
+                             ("button", "cmd:pactl set-sink-mute Hercules_Chat toggle")]
+        if routed_ok and tracks_ok and mutes_ok:
+            print("  hw tracks: page -> track numbers, mute targets, stream routing (once): OK")
+        else:
+            print("  hw tracks FAIL: %s %s %s" % (calls, tracks_ok, mutes)); ok = False
+        if silent and hw.q.items == [("vol", "default", 1)] and c[:2] == (0, 43) and a[:2] == (100, 98):
+            print("  hw lane: knob/push never touch PipeWire, creator/audience levels: OK")
+        else:
+            print("  hw lane FAIL: %s %s %s" % (hw.q.items, c, a)); ok = False
         dmn.handle(("button", "act4", "press"))      # page0 button[3] = page:next -> page 1
         p1 = dmn.page
         dmn.handle(("button", "page", "press"))      # global page btn = page:next -> wraps to 0
@@ -1068,6 +1301,9 @@ def selftest(_args=None):
         print("  wrap-safe counter delta: OK")
     else:
         print("  wrap-safe delta FAIL"); ok = False
+
+    import xlr_source
+    ok = xlr_source.selftest() and ok
 
     print("stream200 selftest:", "PASS" if ok else "FAIL")
     return 0 if ok else 1

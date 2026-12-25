@@ -141,8 +141,12 @@ def cmd_probe(args):
 
 # --------------------------------------------------------------------------- pactl backend
 
+# pactl translates its output ("Sink Input #", "Mute: yes", ...): force the untranslated text.
+PACTL_ENV = dict(os.environ, LC_ALL="C.UTF-8", LANGUAGE="")
+
+
 def _pactl(*args_):
-    return subprocess.run(["pactl", *args_], capture_output=True, text=True).stdout
+    return subprocess.run(["pactl", *args_], capture_output=True, text=True, env=PACTL_ENV).stdout
 
 
 def client_names():

@@ -81,7 +81,8 @@ flag (the `[stream200] show_tab` dev override still forces the tab regardless).
 Runs on every daemon start (`--no-preflight` skips). Before touching the device, checks host
 tools (`pactl`/`parec` — offers a pkexec install of the distro's client-tools package,
 pacman/apt-get/dnf/zypper detected, `libpulse` / `pulseaudio-utils`; manual hint on SteamOS or
-unknown distros), offers to create the live config from `config.example.toml`, and sorts out
+unknown distros), offers to create the live config from `config.example.toml` (later defaults replace it only while
+it is unedited, tracked by the hash in `config.toml.default`), and sorts out
 device access — "not plugged in" no longer blocks or prompts: preflight returns `None` and the
 daemon idles in the tray (everything off) until a device is hotplugged (see the hotplug supervisor
 in the Architecture notes). An EACCES on the USB node still gets an offer to install the udev rule

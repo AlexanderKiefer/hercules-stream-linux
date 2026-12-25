@@ -624,7 +624,7 @@ class PulseEvents(threading.Thread):
         self.dbg = dbg
         self.dirty = False
         self.removed = []                    # sink-input indices seen in 'remove' events
-        self.proc = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE,
+        self.proc = subprocess.Popen(["pactl", "subscribe"], env=S.PACTL_ENV, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, text=True,
                                      preexec_fn=__import__("bars_live")._die_with_parent)
 
@@ -1664,42 +1664,10 @@ def main():
                      % (cfgpath, os.path.join(ROOT, "config.example.toml")))
     if S.toml is None:
         sys.exit("No TOML parser (need Python 3.11+ or `pip install tomli`).")
-    # Refresh bundled defaults on every normal start.
+    # Pick up new bundled defaults, but only while the user has not edited the config.
     if not selftest_mode and dev_desc is not None and "-c" not in args and "--config" not in args:
-        import shutil
-        import datetime
-
-        template_name = (
-            "config.stream200-xlr.example.toml"
-            if dev_desc.kind == "stream200"
-            else "config.example.toml"
-        )
-        template = os.path.join(ROOT, template_name)
-
-        if not os.path.isfile(template):
-            sys.exit("Missing configuration template: %s" % template)
-
-        with open(template, "rb") as f:
-            new_data = f.read()
-
-        old_data = None
-        if os.path.isfile(cfgpath):
-            with open(cfgpath, "rb") as f:
-                old_data = f.read()
-
-        if old_data != new_data:
-            os.makedirs(os.path.dirname(os.path.abspath(cfgpath)), exist_ok=True)
-
-            if old_data is not None:
-                stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-                backup = cfgpath + "." + stamp + ".bak"
-                shutil.copy2(cfgpath, backup)
-                print("Previous configuration saved:", backup)
-
-            with open(cfgpath, "wb") as f:
-                f.write(new_data)
-
-            print("Default configuration updated:", template_name)
+        import firstrun
+        firstrun.refresh_config(cfgpath, firstrun.template_path(dev_desc))
 
     cfg = load_config(cfgpath)                # parse + apply build overrides (shared with reload)
     cv = int(cfg.get("config_version", 1))    # absent = v1; additive keys need no migration

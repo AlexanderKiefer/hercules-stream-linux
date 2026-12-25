@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
      "## [X.Y.Z] - YYYY-MM-DD" and tag vX.Y.Z. The release workflow pulls that section
      into the GitHub release notes automatically (packaging/changelog-section.sh). -->
 
+## [Unreleased]
+
+### Added
+- **Stream 200 XLR: the four knobs drive the mixer inside the device.** New `hw:<track>` lanes
+  (`mic`, `linein`, `system`, `game`, `chat`, `music`, `aux`); defaults are microphone monitoring,
+  System, Discord and Game. The console shows both mixes (creator / audience).
+- **Stream 200 XLR: one output per device track** (`Hercules_System`, `_Game`, `_Chat`, `_Music`,
+  `_Aux`). Discord and game streams are moved to theirs automatically (`[stream200] routes`). The
+  default output is never changed.
+
+### Fixed
+- Turning or pushing knob 1 no longer mutes the microphone for other apps; it only sets the
+  device's own monitoring.
+- An edited `config.toml` is no longer replaced by the bundled default at every start.
+- The 200 XLR's audio nodes are found by USB ID and channel count instead of SteamOS node names, and
+  `pactl` output is always read untranslated.
+
 ## [1.2.5] - 2026-06-27
 
 ### Fixed
