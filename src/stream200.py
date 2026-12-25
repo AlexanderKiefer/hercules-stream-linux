@@ -35,6 +35,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from i18n import T
 from paths import config_path, ROOT
 import audio                     # PipeWire backend: volume, mute, stream matching
 from sm200 import next_seq       # shared rolling seq — defined once, in the wire-frame builder
@@ -144,8 +145,8 @@ CREATOR_OFF, AUDIENCE_OFF, N_TRACKS = 16, 48, 8
 # "hw:<track>" lanes are mixed by the device itself: the knob/push act in firmware, the host only
 # shows the levels and must never touch a PipeWire volume for them.
 HW_TRACKS = {"mic": 0, "linein": 1, "optical": 2, "system": 3, "game": 4, "chat": 5, "music": 6, "aux": 7}
-HW_LABELS = {"mic": "XLR-Mikrofon", "linein": "Line In", "optical": "Optisch", "system": "System", "game": "Spiel",
-             "chat": "Chat", "music": "Musik", "aux": "Aux"}
+HW_LABELS = {"mic": "XLR microphone", "linein": "Line In", "optical": "Optical", "system": "System", "game": "Game",
+             "chat": "Chat", "music": "Music", "aux": "Aux"}
 TRACK_HOST = 8                   # the PC supplies level and volume (a program, like Discord on Windows)
 TRACK_NONE = 9                   # unused knob: the device draws nothing above it
 MIC_SOURCE = "Hercules_XLR_Pure"
@@ -458,9 +459,9 @@ class Transport:
                 self.write(bytes(p))
                 self.read_in(512, timeout=400)
             except Exception as exc:
-                print("XLR-Initialisierung: Paket %d/%d (Opcode %02x) fehlgeschlagen: %s" % (
+                print("XLR start-up: packet %d/%d (opcode %02x) failed: %s" % (
                     i + 1, len(MIC_INIT_PACKETS), p[5], exc), file=sys.stderr)
-                raise RuntimeError("XLR-Initialisierung unvollstaendig") from exc
+                raise RuntimeError("XLR start-up incomplete") from exc
             time.sleep(0.02)
 
     def assign_tracks(self, tracks, seq):
@@ -707,7 +708,7 @@ class _StatusAnzeige(_th.Thread):
         self.ende = _th.Event()
         self.lanes = None
         self.zust = None
-        self.letzte = "noch keine Eingabe"
+        self.letzte = T("no input yet")
         self.gezeichnet = False
         self.pegel = _Pegelmesser()
 
@@ -716,17 +717,17 @@ class _StatusAnzeige(_th.Thread):
         art, name, wert = ev
         name = str(name)
         if art == "dial":
-            return "Regler %s gedreht (%+d)" % (name[-1], wert)
+            return T("Knob %s turned (%+d)") % (name[-1], wert)
         if art == "dial_abs":
-            return "Kopfhörerregler %s%%" % wert
+            return T("Headphone dial %s%%") % wert
         if art == "button":
             if wert != "press":
                 return None
             if name.startswith("push"):
-                return "Regler %s gedrückt" % name[-1]
+                return T("Knob %s pressed") % name[-1]
             if name.startswith("act"):
-                return "Taste %s gedrückt" % name[-1]
-            return "Taste rechts gedrückt: %s" % name
+                return T("Button %s pressed") % name[-1]
+            return T("Right-side button pressed: %s") % name
         return str(ev)
 
     def event(self, ev):
@@ -753,39 +754,39 @@ class _StatusAnzeige(_th.Thread):
             d = self.dmn
             z = []
             seite = d.pages[d.page].get("name", d.page + 1) if d.pages else "-"
-            z.append("Hercules Stream 200 XLR   Seite: %s (%d/%d)" % (seite, d.page + 1, max(1, len(d.pages))))
+            z.append(T("Hercules Stream 200 XLR   Page: %s (%d/%d)") % (seite, d.page + 1, max(1, len(d.pages))))
             z.append("-" * 72)
-            z.append("Regler           Lautstärke                Pegel")
+            z.append(T("Knob             Volume                    Level"))
             namen = list((d.pages[d.page].get("labels") if d.pages else None) or []) + [""] * 4
             for i in range(4):
                 m = self.lanes[i] if i < len(self.lanes) else ""
                 s = self.zust[i] if i < len(self.zust) else None
                 peg = self._balken(self.pegel.wert(i), 22)
                 stumm = bool(s and s.get("muted"))
-                name = (namen[i] or HW_LABELS.get(hw_track(m), m) if m else "")[:12]
+                name = (namen[i] or T(HW_LABELS.get(hw_track(m), m)) if m else "")[:12]
                 if not m:
-                    z.append(" %d   (nicht belegt)" % (i + 1))
+                    z.append(T(" %d   (not used)") % (i + 1))
                 elif is_hw(m):
                     t = hw_track(m)
                     lv = d.levels
-                    txt = ("hören %3d%%  Stream %3d%%" % (lv[0][HW_TRACKS[t]], lv[1][HW_TRACKS[t]])
+                    txt = (T("hear  %3d%%  stream %3d%%") % (lv[0][HW_TRACKS[t]], lv[1][HW_TRACKS[t]])
                            if t and lv else "-")
                     stumm = stumm or bool(t and d.mutes and d.mutes.lane(HW_TRACKS[t]))
                     z.append(" %d %-13s %-24s  %s" % (
                         i + 1, name, txt,
-                        "unbekannte Spur" if not t else "STUMM" if stumm else peg))
+                        T("unknown track") if not t else T("MUTED") if stumm else peg))
                 elif s is None or (s.get("dev") is None and s.get("si") is None):
-                    z.append(" %d %-13s %-24s  läuft gerade nicht" % (i + 1, name, "-"))
+                    z.append(" %d %-13s %-24s  %s" % (i + 1, name, "-", T("not running")))
                 else:
                     pct = max(0, min(100, int(s.get("pct") or 0)))
                     z.append(" %d %-13s %-24s  %s" % (
-                        i + 1, name, "      %3d%%" % pct, "STUMM" if stumm else peg))
+                        i + 1, name, "      %3d%%" % pct, T("MUTED") if stumm else peg))
             z.append("-" * 72)
             texte = list((d.pages[d.page].get("button_labels") if d.pages else None) or []) + [""] * 4
-            z.append("Tasten: " + " | ".join(
+            z.append(T("Buttons: ") + " | ".join(
                 "%d %s" % (i + 1, "-" if t in ("", "none", None) else texte[i] or t)
                 for i, t in enumerate(d._page_buttons())))
-            z.append("Letzte Eingabe: " + self.letzte)
+            z.append(T("Last input: ") + self.letzte)
             breite = max(20, _shutil.get_terminal_size((100, 24)).columns - 1)
             out = []
             if self.gezeichnet:
@@ -800,7 +801,7 @@ class _StatusAnzeige(_th.Thread):
         try:
             from audio import lane_state, audio_snapshot
         except Exception as e:
-            sys.stdout.write("Statusanzeige nicht verfügbar: %s\n" % e)
+            sys.stdout.write(T("Status display not available: %s\n") % e)
             return
         naechste = 0.0
         while not self.ende.is_set():
@@ -816,7 +817,7 @@ class _StatusAnzeige(_th.Thread):
                         self.lanes, self.zust = lanes, zust
                     self.pegel.setzen(lanes)
                 except Exception as e:
-                    self.letzte = "Fehler beim Lesen: %s" % e
+                    self.letzte = T("Read error: %s") % e
             try:
                 self._zeichnen()                 # Pegel 10x pro Sekunde
             except Exception:
@@ -1125,11 +1126,16 @@ def _publish(path, state):
         pass
 
 
+class _Reload(KeyboardInterrupt):
+    """SIGUSR1 (config editor, tray): stop cleanly, then start again with the current config."""
+
+
 def run_daemon(cfg, cfgpath=None, debug=False, tray=None):
     """Serve the device while it is attached and wait for it while it is not.
 
     `tray` = ui.spawn_tray, or None for no tray icon. A problem opening the device at launch
-    ends the program with its message; after a replug it is retried."""
+    ends the program with its message; after a replug it is retried. Returns True if the caller
+    should start the program again (_Reload)."""
     import signal
     import tempfile
     from runlog import Dbg
@@ -1137,6 +1143,10 @@ def run_daemon(cfg, cfgpath=None, debug=False, tray=None):
     def _term(_s, _f):
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, _term)
+
+    def _reload(_s, _f):
+        raise _Reload
+    signal.signal(signal.SIGUSR1, _reload)
 
     dbg = Dbg(debug)
     state = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir(),
@@ -1149,7 +1159,7 @@ def run_daemon(cfg, cfgpath=None, debug=False, tray=None):
         panel = _panel.Panel(cfg, dbg.log)
     except Exception as e:
         panel = None
-        print("Display bleibt aus: %s" % e)
+        print(T("The display stays off: %s") % e)
         dbg.log("PANEL unavailable: %r", e)
     first, told = True, None
     try:
@@ -1157,7 +1167,7 @@ def run_daemon(cfg, cfgpath=None, debug=False, tray=None):
             tr = Transport()
             if tr._open_handle() is None:
                 if told != "wait":
-                    print("Hercules Stream 200 XLR nicht angeschlossen. Warte auf das Einstecken ...")
+                    print(T("Hercules Stream 200 XLR not connected. Waiting for it ..."))
                     dbg.log("waiting for a device")
                     told = "wait"
                 first = False
@@ -1170,7 +1180,7 @@ def run_daemon(cfg, cfgpath=None, debug=False, tray=None):
                 if first:
                     raise
                 if told != str(e):               # e.g. permissions not granted yet after a replug
-                    print("Gerät noch nicht bereit: %s" % e)
+                    print(T("Device not ready yet: %s") % e)
                     dbg.log("open failed: %s", e)
                     told = str(e)
                 time.sleep(1.0)
@@ -1180,12 +1190,16 @@ def run_daemon(cfg, cfgpath=None, debug=False, tray=None):
             try:
                 _session(cfg, tr, dbg, panel)
             except OSError as e:                 # usb.core.USBError: unplugged or transfer failed
-                print("\nVerbindung zum Hercules verloren (%s)." % e)
+                print(T("\nConnection to the Hercules lost (%s).") % e)
                 dbg.log("session ended: %r", e)
             _publish(state, "idle")
             time.sleep(1.0)
+    except _Reload:
+        signal.signal(signal.SIGUSR1, signal.SIG_IGN)      # once is enough
+        print(T("\nLoading the new settings ..."))
+        return True
     except KeyboardInterrupt:
-        print("\nstopping.")
+        print(T("\nstopping."))
     finally:
         try:
             os.unlink(state)
@@ -1193,6 +1207,11 @@ def run_daemon(cfg, cfgpath=None, debug=False, tray=None):
             pass
         if icon and icon.poll() is None:
             icon.terminate()
+            try:
+                icon.wait(2)
+            except Exception:
+                icon.kill()
+    return False
 
 
 def _session(cfg, tr, dbg, panel=None):

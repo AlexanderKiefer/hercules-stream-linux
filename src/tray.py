@@ -31,6 +31,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths
+from i18n import T
 from paths import ROOT, XDG_CONFIG, XDG_STATE, LOGS
 
 APP_ID = "hercules-stream"
@@ -552,30 +553,30 @@ class Menu(ServiceInterface):
         home = os.path.expanduser("~")
         shown = self.cfgpath.replace(home, "~", 1) if self.cfgpath.startswith(home) else self.cfgpath
         if mid == MI_INFO:
-            return {"label": Variant("s", "%s — version %s" % (APP_NAME, VERSION)),
+            return {"label": Variant("s", T("%s — version %s") % (APP_NAME, VERSION)),
                     "enabled": Variant("b", False)}
         if mid == MI_CONFIG:
-            return {"label": Variant("s", "Configure…")}
+            return {"label": Variant("s", T("Configure…"))}
         if mid == MI_EDIT:
-            return {"label": Variant("s", "Edit config file: %s" % shown)}
+            return {"label": Variant("s", T("Edit config file: %s") % shown)}
         if mid == MI_AUTOSTART:
-            return {"label": Variant("s", "Start at login"),
+            return {"label": Variant("s", T("Start at login")),
                     "toggle-type": Variant("s", "checkmark"),
                     "toggle-state": Variant("i", 1 if autostart_enabled() else 0)}
         if mid == MI_SEP:
             return {"type": Variant("s", "separator")}
         if mid == MI_AUTOUPD:
-            return {"label": Variant("s", "Check for updates automatically"),
+            return {"label": Variant("s", T("Check for updates automatically")),
                     "toggle-type": Variant("s", "checkmark"),
                     "toggle-state": Variant("i", 1 if self.check_updates else 0)}
         if mid == MI_UPDATE:
-            lbl = ("Update available: %s — install now" % self.update_available
-                   if self.update_available else "Check for updates…")
+            lbl = (T("Update available: %s — install now") % self.update_available
+                   if self.update_available else T("Check for updates…"))
             return {"label": Variant("s", lbl)}
         if mid == MI_RESTART:
-            return {"label": Variant("s", "Restart %s" % APP_NAME)}
+            return {"label": Variant("s", T("Restart %s") % APP_NAME)}
         if mid == MI_QUIT:
-            return {"label": Variant("s", "Quit %s" % APP_NAME)}
+            return {"label": Variant("s", T("Quit %s") % APP_NAME)}
         return {"children-display": Variant("s", "submenu")}        # root
 
     def _layout(self):
@@ -671,13 +672,13 @@ class Menu(ServiceInterface):
     def _run_self_update(self, appimage):
         """Worker-thread body for the pure-Python self-update: download + swap, then notify. On any
         failure, notify and open the Releases page so the user can still grab it manually."""
-        notify(APP_NAME, "Downloading update %s…" % (self.update_available or ""))
+        notify(APP_NAME, T("Downloading update %s…") % (self.update_available or ""))
         try:
             ver = download_latest_appimage(appimage)
-            notify(APP_NAME, "Updated to %s — restart %s to apply." % (ver, APP_NAME))
+            notify(APP_NAME, T("Updated to %s — restart %s to apply.") % (ver, APP_NAME))
         except Exception as e:
             print("self-update failed: %r" % e, file=sys.stderr, flush=True)
-            notify(APP_NAME, "Update failed — opening the Releases page.")
+            notify(APP_NAME, T("Update failed — opening the Releases page."))
             self._open_releases()
 
     def _open_releases(self):
@@ -705,6 +706,11 @@ class Menu(ServiceInterface):
         daemon dies) that waits for the old pid to exit (releasing the flock) and only then
         execs the launch command; the fresh daemon spawns its own tray. SIGTERM the daemon
         (its clean-shutdown path) and quit ourselves only AFTER the relauncher is up."""
+        if not os.environ.get("APPIMAGE"):    # nothing to update: it restarts itself
+            import daemonctl
+            daemonctl.restart_daemon(self.daemon_pid)
+            self.quit_ev.set()
+            return
         cmd = launch_cmd()
         # wait for the daemon pid to vanish (bounded ~15 s so a hung pid can't spin us
         # forever), then exec the AppImage / start.sh. paths go via env to survive spaces.
@@ -809,7 +815,7 @@ async def _check_for_update(menu):
             if new and cur and new > cur:
                 menu.set_update_available(latest)
                 if latest != notified:          # first sighting of this release (or an even newer one)
-                    notify(APP_NAME, "Update available: %s — open the tray to install" % latest)
+                    notify(APP_NAME, T("Update available: %s — open the tray to install") % latest)
                     notified = latest           # ...announce once; keep polling for a newer one
             delay = 6 * 3600                    # re-check in 6 h (catches a newer release mid-session)
         except Exception as e:

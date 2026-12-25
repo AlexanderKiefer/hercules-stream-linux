@@ -10,10 +10,11 @@ over to the device daemon (stream200.run_daemon).
 import os
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import audio
-from paths import ICONS, ROOT, LOGS, config_path
+from paths import ICONS, ROOT, LOGS, config_path, default_config
 
 VERSION = "dev"                  # stamped with the release version by packaging/build-appimage.sh
 CONFIG_VERSION = 1               # config schema; missing keys always take built-in defaults,
@@ -94,8 +95,12 @@ def selftest():
                 print("  unknown device track %r on page %r" % (lane, pg.get("name")))
                 ok = False
     print("  config.example.toml: pages, colours, icons, lanes checked")
+    import i18n
     import mutes
     import panel
+    import profiles
+    ok = i18n.selftest() and ok
+    ok = profiles.selftest() and ok
     ok = mutes.selftest() and ok
     ok = panel.selftest(cfg) and ok
     ok = stream200.selftest() == 0 and ok
@@ -131,7 +136,7 @@ def main():
     if not os.path.exists(cfgpath):
         sys.exit("no config at %s\n  copy %s\n  there and edit lanes/icons (icons/README.md)"
                  % (cfgpath, firstrun.TEMPLATE))
-    if own_cfg is None:                      # new bundled defaults, only while the user has not
+    if own_cfg is None and cfgpath == default_config():   # new bundled defaults, only while the user has not
         firstrun.refresh_config(cfgpath, firstrun.TEMPLATE)          # edited the config
     cfg = load_config(cfgpath)
     cv = int(cfg.get("config_version", 1))    # absent = v1; additive keys need no migration
@@ -140,8 +145,19 @@ def main():
               "unknown keys are ignored; compare with config.example.toml" % (cv, CONFIG_VERSION))
     lock = single_instance()                 # held (fd open) until the process exits
     import stream200
-    stream200.run_daemon(cfg, cfgpath=cfgpath, debug="--debug" in args, tray=spawn_tray)
-    del lock
+    reload = stream200.run_daemon(cfg, cfgpath=cfgpath, debug="--debug" in args, tray=spawn_tray)
+    lock.close()
+    if reload:                               # same process, terminal and options, fresh config
+        sys.stdout.flush()
+        end = time.monotonic() + 1.0
+        try:
+            while time.monotonic() < end:    # collect helpers that were just stopped
+                if os.waitpid(-1, os.WNOHANG)[0] == 0:
+                    time.sleep(0.02)
+        except ChildProcessError:
+            pass
+        os.execv(sys.executable, [sys.executable] + (getattr(sys, "orig_argv", None)
+                                                     or [sys.executable] + sys.argv)[1:])
 
 
 if __name__ == "__main__":

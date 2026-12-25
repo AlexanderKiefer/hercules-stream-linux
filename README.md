@@ -65,6 +65,10 @@ settings and restart the program.
 Use the editor (tray icon, or `python3 src/configui.py`) or edit the file:
 `~/.config/hercules-stream/config.toml`, in a source checkout `config.toml`. Restart to apply.
 
+The editor can keep several **profiles**. "Default" is always there and can be reset to the original
+settings. A new profile starts as a copy. **Apply & Restart** uses the profile you see.
+The language (English or German) is chosen at the bottom of the editor.
+
 - `lanes`: what the four knobs control. `hw:mic`, `hw:linein`, `hw:optical`, `hw:system`, `hw:game`, `hw:chat`,
   `hw:music`, `hw:aux` are tracks inside the device. An app name (`"spotify"`, `"vlc|mpv"`),
   `"browser"`, `"game"`, `"default"` or `"mic"` is controlled through PipeWire instead.

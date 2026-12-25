@@ -34,7 +34,13 @@ if PACKAGED:
 
 
 def config_path():
-    """Live config: repo-local config.toml when it exists (dev default), else the XDG
+    """Config of the active profile (profiles.py)."""
+    import profiles
+    return profiles.path(profiles.active())
+
+
+def default_config():
+    """Config of the Default profile: repo-local config.toml when it exists (dev default), else the XDG
     home (packaged runs; the user copies/edits config.example.toml there)."""
     repo = os.path.join(ROOT, "config.toml")
     return repo if os.path.exists(repo) else os.path.join(XDG_CONFIG, "config.toml")
@@ -74,7 +80,7 @@ def install_target():
     """The persistent path a login should launch: our private INSTALL_APPIMAGE when running from
     a throwaway copy (tray.maybe_self_install relocates it there), the current $APPIMAGE when it
     already lives in a real home (adopt in place — don't fight a tool that installed it), else the
-    repo start.sh on a dev/source run. tray.launch_cmd() and daemonctl.launch_cmd() both return this."""
+    repo start.sh on a dev/source run. tray.launch_cmd() returns this."""
     src = os.environ.get("APPIMAGE")
     if not src:
         return os.path.join(ROOT, "start.sh")

@@ -19,4 +19,6 @@ and runtime: [../docs/RUNTIME.md](../docs/RUNTIME.md).
 | `features.py` | Settings baked into a build. |
 | `devices.py` / `usbdev.py` | Supported USB IDs / device lookup with the bundled libusb. |
 | `daemonctl.py` | Find and restart the running daemon. |
+| `i18n.py` | Language of the visible texts, German table. |
+| `profiles.py` | Named configurations: list, switch, create, delete, reset. |
 | `runlog.py` / `paths.py` | Log files / all file locations. |

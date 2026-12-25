@@ -10,6 +10,16 @@ AppImage runtime, or repo root read-only) read `~/.config/hercules-stream/config
 to `~/.local/state/hercules-stream/` (`paths.config_path()` / `paths.LOGS` — `src/paths.py`
 owns the switch). New scripts resolve data dirs through `paths`; don't hardcode paths.
 
+**Profiles** (`src/profiles.py`): `config.toml` is the profile "Default". Others are
+`profiles/<name>.toml` next to it, and the file `active_profile` names the one in use.
+`paths.config_path()` returns the active profile, `paths.default_config()` always `config.toml`.
+Only the Default profile follows a changed bundled template. `-c <file>` bypasses profiles.
+
+**Language** (`src/i18n.py`): visible texts are English in the code inside `T("...")`, the German
+table is in `i18n.py`. The choice is one word in the file `language` next to `config.toml`, English
+without it, the same for all profiles. `ui.py --selftest` fails if a `T()` text has no translation.
+Log lines for developers stay English.
+
 ## AppImage (`packaging/build-appimage.sh`)
 
 Self-contained — bundles CPython (python-appimage manylinux build) + pyusb + Pillow + dbus-next
@@ -107,8 +117,10 @@ a **Display** tab holds the `[ui]` knobs, and a **live 480×272 preview** re-ren
 icons (built-ins + Browse) and matches (live `pactl` apps + tokens); a colour-wheel swatch.
 Saving rewrites the file from its values (comments are lost) and keeps the
 previous file as `.bak`. Bottom-row buttons: **Revert** reloads from disk; **Apply (save)**
-writes the file; **Apply & Restart** also restarts the daemon via `src/daemonctl.py` (finds the
-daemon pid in the single-instance lock file, spawns the same detached relauncher the tray uses);
+writes the file and makes its profile the active one; **Apply & Restart** also sends SIGUSR1 to the
+daemon (`src/daemonctl.py`, pid from the single-instance lock file), which stops cleanly and execs
+itself with the same options. The profile row above the tabs switches, adds (as a copy) and deletes
+profiles; **Reset to default** exists only for the Default profile and restores the bundled template;
 **Close** (bottom-right) dismisses the window. Tkinter needs Tk; the tray's launch gate falls back to
 raw-file editing when Tk/PIL are missing. The AppImage already bundles `_tkinter` + Tcl/Tk
 (python-appimage ships them) — `AppRun` re-exports `TCL_LIBRARY`/`TK_LIBRARY` so the editor runs

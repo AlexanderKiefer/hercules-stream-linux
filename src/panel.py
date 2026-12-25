@@ -11,6 +11,7 @@ import struct
 
 import render
 import sm200
+from i18n import T
 
 # Verbatim from the capture, in this order around the two background uploads (seq is replaced).
 OPEN = "2800000001085e000000000010020000000000000000000000000000000000000000000000030000"
@@ -159,7 +160,7 @@ class Panel:
             return fn(tr, seq)
         except PanelError as e:
             self.ok = False
-            print("Display abgeschaltet: %s (Ton und Regler laufen weiter)" % e)
+            print(T("Display switched off: %s (sound and knobs keep working)") % e)
             self.log("PANEL off in %s: %s", what, e)
             return sm200.next_seq(seq)
 

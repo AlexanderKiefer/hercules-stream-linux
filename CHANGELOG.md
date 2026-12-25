@@ -26,6 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   device (`mute:all`). The button LEDs show what is muted.
 - **Muting the microphone also mutes it inside the device**, in both mixes.
 - New lane `hw:optical`.
+- **Profiles** in the editor. "Default" always exists and can be reset to the original settings; other
+  profiles start as a copy.
+- **Language:** English (default) or German for the editor, tray menu and terminal, chosen in the editor.
+- **About** page with version, links and licences; the editor window has the program icon.
+- **Apply & Restart** also works for an unpacked AppImage, and keeps the terminal and `--debug`.
 - **Editor:** the preview is smooth and shows the bars like the device does. Settings without any
   effect and the scroll bars are gone.
 - **Level bars for programs** (browser, media player, default output) on the display.

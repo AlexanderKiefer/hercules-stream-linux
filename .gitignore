@@ -5,6 +5,10 @@ __pycache__/
 
 # Runtime / user-specific
 config.toml
+config.toml.*
+profiles/
+active_profile
+/language
 logs/
 src/build_overrides.toml
 

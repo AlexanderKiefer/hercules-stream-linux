@@ -21,4 +21,5 @@ What was verified on hardware (SteamOS). Update it after every device test.
 | Display: picture as background, order of the two bar colours | not verified |
 | Display: icons, labels and level bars of programs (page 2) | verified 2026-12-25 |
 | Display: muted knob turns grey | verified 2026-12-25 |
+| Editor: profiles, reset, language, About, Apply & Restart in the same process | verified on SteamOS |
 | Other distributions | not verified |

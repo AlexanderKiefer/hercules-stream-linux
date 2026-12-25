@@ -107,6 +107,9 @@ class Renderer:
         else:
             im = self.Image.open(path).convert("RGBA")
             im.thumbnail(self.icon_size)
+            grow = min(self.scale, self.icon_size[0] / im.width, self.icon_size[1] / im.height)
+            if grow > 1:                     # small pictures keep their size on the panel
+                im = im.resize((round(im.width * grow), round(im.height * grow)), self.Image.LANCZOS)
         canvas.paste(im, ((canvas.width - im.width) // 2, (canvas.height - im.height) // 2), im)
         return canvas
 

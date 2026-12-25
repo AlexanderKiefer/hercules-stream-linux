@@ -34,6 +34,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from i18n import T
 from paths import ROOT
 
 TEMPLATE = os.path.join(ROOT, "config.example.toml")
@@ -174,16 +175,16 @@ def _pkexec(argv, manual):
     """Run argv as root via the polkit password dialog (text agent on a TTY). True on
     success; explains a cancelled/failed auth and prints the manual fallback otherwise."""
     if not shutil.which("pkexec"):
-        _info("Setup error",
-              "pkexec (polkit) not found — run manually:\n%s" % manual, error=True)
+        _info(T("Setup error"),
+              T("pkexec (polkit) not found — run manually:\n%s") % manual, error=True)
         return False
     rc = subprocess.call(["pkexec"] + list(argv))
     if rc == 0:
         return True
     if rc in (126, 127):                 # dismissed / not authorized
-        _info("Authorization", "Authorization was cancelled — nothing was changed.")
+        _info(T("Authorization"), T("Authorization was cancelled — nothing was changed."))
     else:
-        _info("Setup error", "Failed (exit %d) — run manually:\n%s" % (rc, manual),
+        _info(T("Setup error"), T("Failed (exit %d) — run manually:\n%s") % (rc, manual),
               error=True)
     return False
 
@@ -192,7 +193,7 @@ def install_rule_pkexec():
     """Install the udev rule as root via the polkit password dialog. True on success."""
     src = os.path.join(ROOT, RULE_NAME)
     if not os.path.exists(src):
-        _info("Setup error", "udev rule %s not found in %s" % (RULE_NAME, ROOT), error=True)
+        _info(T("Setup error"), T("udev rule %s not found in %s") % (RULE_NAME, ROOT), error=True)
         return False
     manual = ("sudo cp %s /etc/udev/rules.d/ && sudo udevadm control --reload-rules "
               "&& sudo udevadm trigger" % src)
@@ -236,17 +237,17 @@ def _check_tools():
               "(package: libpulse / pulseaudio-utils)")
     if mgr and _backend() != "none":
         name, cmd, pkg = mgr
-        if _ask("Missing audio tools",
-                "%s not found — the daemon needs the PipeWire/Pulse client tools.\n\n"
-                "Install package '%s' now via %s? (asks for the administrator password)"
+        if _ask(T("Missing audio tools"),
+                T("%s not found — the daemon needs the PipeWire/Pulse client tools.\n\n"
+                "Install package '%s' now via %s? (asks for the administrator password)")
                 % (" and ".join(missing), pkg, name)):
             if _pkexec(list(cmd) + [pkg], manual):
                 missing = [t for t in missing if not shutil.which(t)]
                 if not missing:
                     print("installed %s — audio tools available" % pkg)
                     return
-    _info("Missing audio tools",
-          "%s not found.\n%s, then start again." % (" and ".join(missing), manual),
+    _info(T("Missing audio tools"),
+          T("%s not found.\n%s, then start again.") % (" and ".join(missing), manual),
           error=True)
     sys.exit("missing host tools: %s — %s" % (", ".join(missing), manual))
 
@@ -297,9 +298,9 @@ def _check_config(cfgpath):
     # Non-interactive runs self-heal silently: a default config is harmless and the
     # alternative (exit) would make a fresh login-autostart install fail forever.
     if _backend() != "none":
-        if not _ask("Create config?",
-                    "No config found at\n%s\n\nCreate it from the bundled default "
-                    "(Main page: microphone, system, Discord, game)?" % cfgpath):
+        if not _ask(T("Create config?"),
+                    T("No config found at\n%s\n\nCreate it from the bundled default "
+                    "(Main page: microphone, system, Discord, game)?") % cfgpath):
             sys.exit("no config at %s\n  copy %s\n  there and edit lanes/icons "
                      "(icons/README.md)" % (cfgpath, example))
     d = os.path.dirname(cfgpath)
@@ -324,17 +325,17 @@ def _check_device():
             return None
         # present but EACCES on the node
         if os.path.exists(RULE_DST):
-            if not _ask("No device access",
-                        "The udev rule is installed but the %s is not accessible yet.\n"
-                        "Unplug and replug it, then choose Yes to retry." % denied.name):
+            if not _ask(T("No device access"),
+                        T("The udev rule is installed but the %s is not accessible yet.\n"
+                        "Unplug and replug it, then choose Yes to retry.") % denied.name):
                 sys.exit("device present but not accessible — replug it (rule %s is installed)"
                          % RULE_DST)
             _wait_access(5)
             continue
-        if not _ask("Device permissions",
-                    "The %s was found, but this user may not access it yet.\n\n"
+        if not _ask(T("Device permissions"),
+                    T("The %s was found, but this user may not access it yet.\n\n"
                     "Install the udev permission rule now? (asks for the administrator "
-                    "password once)" % denied.name):
+                    "password once)") % denied.name):
             sys.exit("device present but not accessible — install the udev rule:\n"
                      "  sudo cp %s /etc/udev/rules.d/ && sudo udevadm control --reload-rules"
                      " && sudo udevadm trigger\nthen replug the device"
