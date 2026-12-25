@@ -39,8 +39,8 @@ creates one PipeWire output per mixer track and moves your programs to the right
 Download the AppImage from [Releases](https://github.com/AlexanderKiefer/hercules-stream-200-xlr-linux/releases/latest).
 
 ```sh
-chmod +x Hercules-Stream-200-XLR-Linux-*-x86_64.AppImage
-./Hercules-Stream-200-XLR-Linux-*-x86_64.AppImage
+chmod +x Hercules-Stream-200-XLR-Linux-x86_64.AppImage
+./Hercules-Stream-200-XLR-Linux-x86_64.AppImage
 ```
 
 The first start offers to install what is missing: `pactl`/`parec`, a config file and the udev rule

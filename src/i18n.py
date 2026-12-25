@@ -219,10 +219,23 @@ DE = {
     "Update available: %s — install now": "Update verfügbar: %s – jetzt installieren",
     "Update available: %s — open the tray to install":
         "Update verfügbar: %s – zum Installieren das Tray-Menü öffnen",
-    "Downloading update %s…": "Update %s wird geladen…",
-    "Updated to %s — restart %s to apply.": "Auf %s aktualisiert – %s neu starten.",
-    "Update failed — opening the Releases page.":
-        "Update fehlgeschlagen – die Download-Seite wird geöffnet.",
+    # update window
+    "Searching for updates…": "Suche nach Updates…", "Installed: %s": "Installiert: %s",
+    "The search failed": "Die Suche ist fehlgeschlagen", "Is the computer online?": "Ist der Rechner online?",
+    "Open the download page": "Download-Seite öffnen", "No update available": "Kein Update verfügbar",
+    "Installed: %s. Latest version: %s.": "Installiert: %s. Neueste Version: %s.",
+    "Update available: %s": "Update verfügbar: %s",
+    "Installed: %s. Your settings are kept.": "Installiert: %s. Deine Einstellungen bleiben erhalten.",
+    "Update now": "Jetzt aktualisieren", "Not now": "Nicht jetzt", "Skip this version": "Version überspringen",
+    "What is new?": "Was ist neu?", "Loading %s…": "%s wird geladen…",
+    "The Hercules keeps working meanwhile.": "Das Hercules läuft währenddessen weiter.",
+    "The update failed": "Das Update ist fehlgeschlagen",
+    "Nothing was changed. You can try again or load the file yourself.":
+        "Es wurde nichts geändert. Du kannst es noch einmal versuchen oder die Datei selbst laden.",
+    "Try again": "Noch einmal", "%s is installed": "%s ist installiert",
+    "It is used after a restart. The sound stops for a moment.":
+        "Sie gilt nach einem Neustart der Software. Der Ton setzt dabei kurz aus.",
+    "Restart now": "Jetzt neu starten", "Later": "Später", "Update to %s…": "Update auf %s…",
     "Restart %s": "%s neu starten", "Quit %s": "%s beenden",
     # terminal
     "XLR microphone": "XLR-Mikrofon", "Line In": "Line In", "Optical": "Optisch",

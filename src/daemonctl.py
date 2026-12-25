@@ -4,6 +4,7 @@ Dependency-free (stdlib). The daemon's single-instance lock file holds its pid
 (ui.single_instance() truncates it and writes os.getpid()), so we can find a running daemon
 from any process in the same session, whether the editor was launched from the tray or standalone.
 """
+import fcntl
 import os
 import signal
 import tempfile
@@ -29,6 +30,55 @@ def daemon_pid():
     except OSError:
         return None
     return pid
+
+
+def daemon_program():
+    """(interpreter, folder of ui.py, environment) of the running daemon, or None. After an update it
+    is another program than the one an open window came from."""
+    pid = daemon_pid()
+    try:
+        exe = os.readlink("/proc/%d/exe" % pid)
+        with open("/proc/%d/cmdline" % pid, "rb") as f:
+            script = next(a for a in os.fsdecode(f.read()).split("\0") if a.endswith("/ui.py"))
+        with open("/proc/%d/environ" % pid, "rb") as f:
+            env = dict(e.split("=", 1) for e in os.fsdecode(f.read()).split("\0") if "=" in e)
+    except (OSError, TypeError, StopIteration):
+        return None
+    return (exe, os.path.dirname(script), env) if os.path.isabs(script) else None
+
+
+def only_window(name):
+    """The lock that makes this process the only `name` window, keep it open. None if there is one
+    already: it was told to come to the front."""
+    rt = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
+    f = open(os.path.join(rt, "hercules-stream-%s.lock" % name), "a+")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.seek(0)
+        try:
+            pid = int(f.read())
+            if _handles(pid, signal.SIGUSR1):
+                os.kill(pid, signal.SIGUSR1)
+        except (OSError, ValueError):
+            pass
+        f.close()
+        return None
+    f.truncate(0)
+    f.write(str(os.getpid()))
+    f.flush()
+    return f
+
+
+def bring_up(root):
+    """Show a Tk window in front, now and whenever only_window() of a second start asks for it."""
+    def front(*_):
+        root.deiconify()
+        root.lift()
+        root.attributes("-topmost", True)        # lift() alone is ignored by some desktops
+        root.after(500, lambda: root.attributes("-topmost", False))
+    signal.signal(signal.SIGUSR1, lambda *_: root.after_idle(front))
+    root.after(100, front)
 
 
 def device_state():

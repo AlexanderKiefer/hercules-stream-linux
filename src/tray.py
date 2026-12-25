@@ -18,7 +18,7 @@ to apply config edits), Quit (SIGTERM to the daemon).
 Usage (by ui.py): tray.py --pid <daemon> --config <path> --version <v> --icon <png/svg>
 """
 import asyncio
-import json
+import importlib.util
 import os
 import re
 import shutil
@@ -26,19 +26,16 @@ import signal
 import subprocess
 import sys
 import tempfile
-import threading
-import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths
 from i18n import T
 import profiles
+import updates
 from paths import config_path, ROOT, XDG_CONFIG, XDG_STATE, LOGS
 
 APP_ID = "hercules-stream"
 APP_NAME = "Hercules Stream 200 XLR"
-RELEASES_URL = "https://github.com/AlexanderKiefer/hercules-stream-200-xlr-linux/releases/latest"
-GH_API_LATEST = "https://api.github.com/repos/AlexanderKiefer/hercules-stream-200-xlr-linux/releases/latest"
 ITEM_PATH = "/StatusNotifierItem"
 MENU_PATH = "/MenuBar"
 WATCHER = "org.kde.StatusNotifierWatcher"
@@ -268,55 +265,6 @@ def write_check_updates(cfgpath, value):
         pass
 
 
-def _ver_key(s):
-    """Sortable: 1.3.0-beta.2 < 1.3.0-beta.3 < 1.3.0 < 1.3.1. None for strings like 'dev', which
-    never get an update offered."""
-    m = re.match(r"v?(\d+(?:\.\d+)*)(?:-[A-Za-z]+\.?(\d*))?", s or "")
-    if not m:
-        return None
-    beta = m.group(2)
-    return tuple(int(x) for x in m.group(1).split(".")), beta is None, int(beta or 0)
-
-
-def latest_release_version():
-    """Latest release tag WITHOUT the GitHub API (no token, no rate limit): a HEAD on
-    /releases/latest 302-redirects to /releases/tag/vX.Y.Z — read the tag off the final URL."""
-    req = urllib.request.Request(RELEASES_URL, method="HEAD", headers={"User-Agent": APP_ID})
-    with urllib.request.urlopen(req, timeout=6) as resp:
-        final = resp.geturl()
-    m = re.search(r"/tag/(v?[0-9][0-9A-Za-z.-]*)", final)
-    return m.group(1) if m else None
-
-
-def download_latest_appimage(appimage_path, api_url=GH_API_LATEST):
-    """Pure-Python in-place self-update (no AppImageUpdate needed). Resolve the latest release's
-    *.AppImage asset via the GitHub API, stream it to <appimage>.new beside the original, then
-    os.replace() it into place — an atomic rename on the same filesystem; the running, FUSE-mounted
-    image keeps executing off its old inode, so the swap is safe and the new version applies on next
-    launch. Inherits the AppImage's SSL_CERT_FILE for TLS, exactly like latest_release_version().
-    Returns the release tag on success; raises on any failure so the caller can fall back."""
-    req = urllib.request.Request(api_url, headers={"User-Agent": APP_ID})
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        rel = json.load(resp)
-    # ponytail: single-arch release today, so pick the one .AppImage asset (the sibling is .zsync);
-    # add arch matching here if multi-arch builds ever ship.
-    asset = next(a for a in rel["assets"] if a["name"].endswith(".AppImage"))
-    tmp = appimage_path + ".new"
-    dl = urllib.request.Request(asset["browser_download_url"], headers={"User-Agent": APP_ID})
-    try:
-        with urllib.request.urlopen(dl, timeout=180) as resp, open(tmp, "wb") as fh:
-            shutil.copyfileobj(resp, fh)
-        os.chmod(tmp, 0o755)
-        os.replace(tmp, appimage_path)
-    except BaseException:
-        try:
-            os.unlink(tmp)               # never leave a half-written .new behind
-        except OSError:
-            pass
-        raise
-    return rel.get("tag_name") or "the latest version"
-
-
 def notify(summary, body):
     """Desktop notification via libnotify if present; skipped silently otherwise (the tray menu
     still shows the update either way)."""
@@ -332,11 +280,6 @@ def notify(summary, body):
 
 def _selftest():
     """Offline checks for the version compare + the one-key config writer (no network/Tk/dbus)."""
-    assert _ver_key("v1.2.0") == _ver_key("1.2.0")
-    assert _ver_key("dev") is None
-    order = [_ver_key(v) for v in ("1.2.5", "1.3.0-beta.2", "1.3.0-beta.3", "1.3.0-beta.10", "v1.3.0",
-                                   "1.3.1", "1.10.0")]
-    assert order == sorted(set(order))
     p = tempfile.mktemp(suffix=".toml")
     with open(p, "w") as f:
         f.write("[ui]\nbrightness = 80  # keep me\ncheck_updates = true\n")
@@ -382,39 +325,6 @@ def _selftest():
     if _ai is None: os.environ.pop("APPIMAGE", None)
     else: os.environ["APPIMAGE"] = _ai
 
-    # pure-Python self-update: atomic swap on success, no leftover temp on failure (stubbed urlopen)
-    import io
-    class _Resp(io.BytesIO):                  # minimal urlopen() context-manager stand-in
-        def __enter__(self): return self
-        def __exit__(self, *a): self.close(); return False
-    d = tempfile.mkdtemp()
-    app = os.path.join(d, "Hercules-Stream-Linux-1.0.0-x86_64.AppImage")
-    open(app, "wb").write(b"OLD")
-    api = {"tag_name": "v1.0.1", "assets": [
-        {"name": "Hercules-Stream-Linux-1.0.1-x86_64.AppImage.zsync", "browser_download_url": "z"},
-        {"name": "Hercules-Stream-Linux-1.0.1-x86_64.AppImage", "browser_download_url": "http://x/app"}]}
-    real = urllib.request.urlopen
-    try:
-        urllib.request.urlopen = lambda req, timeout=None: _Resp(
-            b"NEW" if "/app" in req.full_url else json.dumps(api).encode())
-        assert download_latest_appimage(app, api_url="http://api/latest") == "v1.0.1"
-        assert open(app, "rb").read() == b"NEW"          # swapped in place...
-        assert os.stat(app).st_mode & 0o111              # ...and executable
-        assert not os.path.exists(app + ".new")          # no leftover temp
-        def _boom(req, timeout=None):
-            if "/app" in req.full_url:
-                raise OSError("network down")            # asset download fails mid-update
-            return _Resp(json.dumps(api).encode())
-        urllib.request.urlopen = _boom
-        try:
-            download_latest_appimage(app, api_url="http://api/latest"); assert False
-        except OSError:
-            pass
-        assert open(app, "rb").read() == b"NEW"          # original untouched
-        assert not os.path.exists(app + ".new")          # half-written temp cleaned up
-    finally:
-        urllib.request.urlopen = real
-        shutil.rmtree(d, ignore_errors=True)
     print("tray selftest ok")
 
 
@@ -552,6 +462,7 @@ class Menu(ServiceInterface):
         self.quit_ev = quit_ev
         self.idle = False                     # no device attached
         self._cfgui = None                    # the running config-editor process, if any
+        self._updwin = None                   # the running update window, if any
         self.update_available = None          # latest version string, once a newer release is seen
         self.check_updates = read_check_updates(cfgpath)
 
@@ -619,11 +530,8 @@ class Menu(ServiceInterface):
 
     def open_config_ui(self):
         """Launch the Tkinter config editor (configui.py) under the same interpreter that
-        runs us. Single-instance (don't stack windows). Falls back to opening the raw file
+        runs us. If it is already open, that window comes to the front. Falls back to opening the raw file
         when Tk/PIL aren't importable — e.g. an AppImage that doesn't bundle Tcl/Tk yet."""
-        if self._cfgui is not None and self._cfgui.poll() is None:
-            return                                  # editor already open
-        import importlib.util
         gui = os.path.join(os.path.dirname(os.path.abspath(__file__)), "configui.py")
         try:
             have = all(importlib.util.find_spec(m) for m in ("tkinter", "PIL"))
@@ -666,44 +574,10 @@ class Menu(ServiceInterface):
             self.quit_ev.set()
 
     def _check_updates(self):
-        """In-place update, AppImage only. If appimageupdatetool/AppImageUpdate is installed, hand
-        off to it for a zsync delta update (it reads the embedded update-info baked by
-        build-appimage.sh). Otherwise self-update in pure Python — download the latest *.AppImage and
-        atomically swap $APPIMAGE (download_latest_appimage), off the dbus loop in a worker thread.
-        Any failure, or no known newer version, falls back to opening the Releases page so the click
-        is never silently dead. The new version applies on next launch; we don't auto-restart (the
-        daemon spawned us, so re-exec would collide with the running daemon)."""
-        appimage = os.environ.get("APPIMAGE")
-        tool = shutil.which("appimageupdatetool") or shutil.which("AppImageUpdate")
-        if appimage and tool:
-            try:
-                subprocess.Popen([tool, appimage], start_new_session=True,
-                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            except Exception:
-                self._open_releases()
-        elif appimage and self.update_available:
-            threading.Thread(target=self._run_self_update, args=(appimage,), daemon=True).start()
-        else:
-            self._open_releases()
-
-    def _run_self_update(self, appimage):
-        """Worker-thread body for the pure-Python self-update: download + swap, then notify. On any
-        failure, notify and open the Releases page so the user can still grab it manually."""
-        notify(APP_NAME, T("Downloading update %s…") % (self.update_available or ""))
-        try:
-            ver = download_latest_appimage(appimage)
-            notify(APP_NAME, T("Updated to %s — restart %s to apply.") % (ver, APP_NAME))
-        except Exception as e:
-            print("self-update failed: %r" % e, file=sys.stderr, flush=True)
-            notify(APP_NAME, T("Update failed — opening the Releases page."))
-            self._open_releases()
-
-    def _open_releases(self):
-        try:
-            subprocess.Popen(["xdg-open", RELEASES_URL], start_new_session=True,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except Exception:
-            pass
+        """The update window: offers the version already found, else searches."""
+        self._updwin = updates.open_window(VERSION, self.update_available)
+        if self._updwin is None:                    # no Tk
+            updates.open_page()
 
     def _refresh(self):
         """Tell the host our menu changed (bump revision + re-emit), so labels/checkmarks repaint."""
@@ -732,22 +606,11 @@ class Menu(ServiceInterface):
             daemonctl.restart_daemon(self.daemon_pid)
             self.quit_ev.set()
             return
-        cmd = launch_cmd()
-        # wait for the daemon pid to vanish (bounded ~15 s so a hung pid can't spin us
-        # forever), then exec the AppImage / start.sh. paths go via env to survive spaces.
-        waiter = ('i=0; while kill -0 "$DPID" 2>/dev/null && [ "$i" -lt 75 ]; do '
-                  'sleep 0.2; i=$((i+1)); done; exec "$CMD"')
-        try:
-            subprocess.Popen(["/bin/sh", "-c", waiter], start_new_session=True,
-                             env={**os.environ, "DPID": str(self.daemon_pid), "CMD": cmd},
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except Exception:
-            return                            # couldn't relaunch -> leave the daemon running
-        try:
-            os.kill(self.daemon_pid, signal.SIGTERM)
-        except Exception:
-            pass
-        self.quit_ev.set()
+        # the file we run from, not the installed copy: only this one was updated. On start it
+        # refreshes the copy (maybe_self_install).
+        mine = os.environ["APPIMAGE"]
+        if updates.relaunch(self.daemon_pid, mine if os.path.exists(mine) else launch_cmd()):
+            self.quit_ev.set()
 
     # ---- com.canonical.dbusmenu ----
 
@@ -816,32 +679,40 @@ VERSION = "dev"
 
 
 async def _check_for_update(menu):
-    """Best-effort update check, off the dbus loop. Waits a short settle delay (network/DNS/session
-    bus come up at login), then polls: if the latest GitHub release is newer than the running
-    version, relabel the tray item + announce it once. Keeps re-checking, so an even newer release
-    published while the daemon idles for days announces again (once each). A one-shot boot check used
-    to lose a network-not-ready-at-login race *silently*; this retries on failure. Failures log to
-    stderr (tray.err) instead of vanishing."""
-    notified = None                             # newest version already announced this boot (each once)
-    delay = 20                                  # settle: let network/DNS/session bus come up after login
+    """While the automatic search is on: look for a newer release soon after the start and every six
+    hours, and open the update window once per version. A version the user skipped is left alone. No
+    network yet (login) = try again after 15 s."""
+    notified, delay = None, 3
     while not menu.quit_ev.is_set():
         try:
             await asyncio.wait_for(menu.quit_ev.wait(), delay)
             return                              # quitting
         except asyncio.TimeoutError:
             pass
+        on = read_check_updates(menu.cfgpath)   # the editor can change it too
+        if on != menu.check_updates:
+            menu.check_updates = on
+            menu._refresh()
+        if not on:
+            delay = 3                           # notice soon when it is switched on
+            continue
         try:
-            latest = await asyncio.to_thread(latest_release_version)
-            cur, new = _ver_key(VERSION), _ver_key(latest)
-            if new and cur and new > cur:
-                menu.set_update_available(latest)
-                if latest != notified:          # first sighting of this release (or an even newer one)
-                    notify(APP_NAME, T("Update available: %s — open the tray to install") % latest)
-                    notified = latest           # ...announce once; keep polling for a newer one
-            delay = 6 * 3600                    # re-check in 6 h (catches a newer release mid-session)
+            latest = await asyncio.to_thread(updates.latest_release_version)
+            if latest:
+                updates.found(latest)
+            new = updates.wanted(VERSION, latest) if latest else None
+            if new != menu.update_available:
+                menu.set_update_available(new)
+            if new and new != notified:
+                notified = new
+                if importlib.util.find_spec("tkinter"):
+                    menu._check_updates()
+                else:
+                    notify(APP_NAME, T("Update available: %s — open the tray to install") % new)
+            delay = 6 * 3600
         except Exception as e:
             print("update-check failed (will retry): %r" % e, file=sys.stderr, flush=True)
-            delay = 60                          # transient (network not up yet) -> retry in 1 min
+            delay = 15
 
 
 async def amain(daemon_pid, cfgpath, icon, state_file):
@@ -860,7 +731,7 @@ async def amain(daemon_pid, cfgpath, icon, state_file):
     watcher = bus.get_proxy_object(WATCHER, "/StatusNotifierWatcher", intr) \
                  .get_interface("org.kde.StatusNotifierWatcher")
     await watcher.call_register_status_notifier_item(bus.unique_name)
-    if os.environ.get("APPIMAGE") and menu.check_updates:   # AppImage-only, honors the toggle
+    if os.environ.get("APPIMAGE"):            # AppImage only; honours the switch in the menu
         asyncio.create_task(_check_for_update(menu))
     while not quit_ev.is_set():
         try:

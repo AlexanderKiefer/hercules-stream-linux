@@ -16,6 +16,7 @@ and runtime: [../docs/RUNTIME.md](../docs/RUNTIME.md).
 | `configui.py` | Config editor (Tkinter). |
 | `welcome.py` | Window at the start: sound devices to select, link to the quick guide (Tkinter). |
 | `tray.py` | Tray icon, autostart, updates (separate process). |
+| `updates.py`, `updatewin.py` | Update search and download; update window (Tkinter). |
 | `firstrun.py` | Checks at start: tools, udev rule, config. |
 | `features.py` | Settings baked into a build. |
 | `devices.py` / `usbdev.py` | Supported USB IDs / device lookup with the bundled libusb. |

@@ -23,7 +23,7 @@ jobs:
       - name: Verify bundled XLR defaults
         run: |
           test -f build/appimage/AppDir/opt/hercules-stream/config.example.toml
-          ls dist/Hercules-Stream-200-XLR-Linux-*-x86_64.AppImage
+          ls dist/Hercules-Stream-200-XLR-Linux-x86_64.AppImage
       - uses: actions/upload-artifact@v4
         with:
           name: Hercules-Stream-200-XLR-Linux-${{ inputs.version }}-x86_64

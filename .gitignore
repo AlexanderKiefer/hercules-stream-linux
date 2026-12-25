@@ -11,6 +11,8 @@ active_profile
 /language
 /live.toml*
 /welcome_seen
+/update_found
+/update_skipped
 logs/
 src/build_overrides.toml
 

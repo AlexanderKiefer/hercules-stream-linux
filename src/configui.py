@@ -18,6 +18,7 @@ Saving rewrites the file from values (drops comments). Profiles: see profiles.py
 """
 import argparse
 import os
+import subprocess
 import sys
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, colorchooser, simpledialog
@@ -34,6 +35,7 @@ except ImportError:                                        # <3.11 source instal
 
 from PIL import Image, ImageDraw, ImageTk                  # noqa: E402
 import daemonctl                                            # noqa: E402
+import updates
 import i18n                                                 # noqa: E402
 from i18n import T                                          # noqa: E402
 from render import Renderer, parse_rgb                       # noqa: E402
@@ -358,6 +360,8 @@ class ConfigUI:
         self._pending = None
         self._live_job = None
         self._preview_imgtk = None
+        self.lock = None                         # see daemonctl.only_window()
+        self._program, self._stay = os.readlink("/proc/self/exe"), None
         self.last_page = 0                       # the page the preview tracks (sticky on Display)
         self.icon_values = scan_icons()
         self.match_values = match_candidates()
@@ -710,7 +714,8 @@ class ConfigUI:
         if self._app_icons:
             ttk.Label(f, image=self._app_icons[0]).pack(anchor="w", pady=(0, 8))
         line("Hercules Stream 200 XLR Linux Integration", font=("TkDefaultFont", 13, "bold"))
-        line(T("Version %s") % VERSION, pady=(0, 10))
+        line(T("Version %s") % VERSION, pady=(0, 4))
+        ttk.Button(f, text=T("Check for updates…"), command=self.open_update).pack(anchor="w", pady=(0, 12))
         line(T("Linux software for the Hercules Stream 200 XLR. Unofficial project, not affiliated "
                "with Hercules or Guillemot."), pady=(0, 10))
         link(T("Quick guide"), guide_url())
@@ -764,6 +769,8 @@ class ConfigUI:
                   font=("TkDefaultFont", 10, "bold")).pack(side="left")
         self.device_label = ttk.Label(head, font=("TkDefaultFont", 10, "bold"))
         self.device_label.pack(side="right")
+        self.update_button = ttk.Button(head, command=self.open_update)
+        self._update_win = None
         self._show_device()
         self.canvas = tk.Canvas(parent, width=int(PANEL_W * SCALE),
                                 height=int(PANEL_H * SCALE), bg="#000000",
@@ -791,7 +798,38 @@ class ConfigUI:
                         "idle": (T("● Hercules not connected"), "#c0392b")}.get(
             daemonctl.device_state(), (T("● Software is not running"), "#8a6d00"))
         self.device_label.config(text=text, foreground=colour)
+        if self._follow_update():
+            return
+        from ui import VERSION
+        new = updates.wanted(VERSION)            # found by the search in the tray
+        if new:
+            self.update_button.config(text=T("Update to %s…") % new)
+            self.update_button.pack(side="right", padx=(0, 12))
+        else:
+            self.update_button.pack_forget()
         self._device_job = self.root.after(1000, self._show_device)
+
+    def _follow_update(self):
+        """The software was started again from another file, as after an update: this window still is
+        the old program. Close it and open the editor of the new one. True if this one is closed."""
+        if not os.environ.get("APPIMAGE") or self.root.grab_current():
+            return False
+        new = daemonctl.daemon_program()
+        if not new or new[0] in (self._program, self._stay):
+            return False
+        self._stay = new[0]                      # ask only once if the user cancels
+        if not self.close():
+            return False
+        if self.lock:
+            self.lock.close()
+        exe, src, env = new
+        subprocess.Popen([exe, os.path.join(src, "configui.py")], env=env, start_new_session=True)
+        return True
+
+    def open_update(self):
+        """The update window; it searches if no newer version is known."""
+        from ui import VERSION
+        self._update_win = updates.open_window(VERSION, updates.wanted(VERSION))
 
     # ------------------------------------------------------------ preview render
 
@@ -977,10 +1015,11 @@ class ConfigUI:
             keep = messagebox.askyesnocancel(T("Close"), T("Save the changes to '%s' first?")
                                              % (self.profile or self._short(self.path)))
             if keep is None or (keep and not self._save()):
-                return
+                return False
         if self.profile and self._clean != self._sent:       # back to what is saved
             daemonctl.apply_live(self._clean, 0)
         self.root.destroy()
+        return True
 
     # ------------------------------------------------------------ tabs / page state
 
@@ -1196,13 +1235,17 @@ def main():
         path = config_path()
     if not os.path.exists(path):
         sys.exit("config not found: %s" % path)
+    lock = daemonctl.only_window("editor")
+    if lock is None:                         # already open
+        return
     cfg = load_cfg(path)
     root = tk.Tk()
     try:
         ttk.Style().theme_use("clam")
     except Exception:
         pass
-    ConfigUI(root, cfg, path)
+    ConfigUI(root, cfg, path).lock = lock
+    daemonctl.bring_up(root)
     root.mainloop()
 
 

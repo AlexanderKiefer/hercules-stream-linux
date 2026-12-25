@@ -18,7 +18,7 @@
 # Usage:   packaging/build-appimage.sh [VERSION] [--set KEY=VALUE ...]
 #          VERSION=1.0.0 packaging/build-appimage.sh
 #          default VERSION: `git describe --tags` (CI builds on a tag get the tag name), else "dev"
-# Output:  dist/Hercules-Stream-200-XLR-Linux-<VERSION>-x86_64.AppImage
+# Output:  dist/Hercules-Stream-200-XLR-Linux-x86_64.AppImage
 #          VERSION is also stamped into the payload's ui.py (tray/help) and the
 #          desktop entry's X-AppImage-Version.
 #
@@ -237,8 +237,8 @@ ln -sf hercules-stream.png "$APPDIR/.DirIcon"
 # Normalize permissions for users extracting/running the AppImage.
 chmod -R a+rX "$APPDIR"
 chmod a+rx "$APPDIR/AppRun"
-OUT="$DIST/Hercules-Stream-200-XLR-Linux-$VERSION-$ARCH.AppImage"
-UPDATE_INFO="gh-releases-zsync|AlexanderKiefer|hercules-stream-200-xlr-linux|latest|Hercules-Stream-200-XLR-Linux-*-$ARCH.AppImage.zsync"
+OUT="$DIST/Hercules-Stream-200-XLR-Linux-$ARCH.AppImage"
+UPDATE_INFO="gh-releases-zsync|AlexanderKiefer|hercules-stream-200-xlr-linux|latest|Hercules-Stream-200-XLR-Linux-$ARCH.AppImage.zsync"
 rm -f "$OUT" "$OUT.zsync"     # unlink first: overwriting a RUNNING AppImage fails with ETXTBSY
 ( cd "$DIST" && ARCH=$ARCH "$AIT" --appimage-extract-and-run -u "$UPDATE_INFO" "$APPDIR" "$OUT" )
 [ -f "$OUT.zsync" ] || echo ">> note: no .zsync produced (install 'zsync' to enable delta updates)"

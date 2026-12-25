@@ -27,5 +27,6 @@ What was verified on hardware (SteamOS). Update it after every device test.
 | Editor: changes appear on the device at once | verified 2026-12-25, background picture included |
 | AppImage 1.3.0-beta.3: first start without any settings, knobs, buttons, editor, replug, restart | verified 2026-12-25 |
 | Window at the start (sound devices, guide, tick box) | verified 2026-12-26 |
-| Update from a beta to the finished version | simulated only |
+| Update from a beta to the finished version, update window, editor changes to the new version | verified 2026-12-26 |
+| Update search 3 s after the start | simulated only |
 | Other distributions | not verified |

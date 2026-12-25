@@ -11,6 +11,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-26
+
+### Added
+- **Update window:** when the automatic search finds a new version, a window offers Update now, Not now
+  and Skip this version. It loads the update and can restart the software.
+- The search starts 3 seconds after the start or after switching it on, before it was 20.
+- The editor shows an update button, and the About page has "Check for updates".
+
+### Changed
+- The AppImage has no version in its name any more, so the name stays right after an update. The version is in
+  the tray menu and on the About page.
+
+### Fixed
+- A downloaded update is only used if its checksum is right.
+- Restart from the tray menu starts the updated file, not the older installed copy.
+- After an update the open editor changes to the new version too. Before, the old window stayed and a
+  second one opened behind it.
+- There is only one editor window: opening it again brings it to the front.
+
 ## [1.3.0] - 2026-12-26
 
 First version for the Stream 200 XLR. How to use it: [Quick guide](https://github.com/AlexanderKiefer/hercules-stream-200-xlr-linux/blob/master/docs/GUIDE.md),

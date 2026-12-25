@@ -102,6 +102,8 @@ def selftest():
     ok = i18n.selftest() and ok
     ok = profiles.selftest() and ok
     ok = mutes.selftest() and ok
+    import updates
+    ok = updates.selftest() and ok
     ok = panel.selftest(cfg) and ok
     ok = stream200.selftest() == 0 and ok
     print("ui selftest:", "PASS" if ok else "FAIL")
