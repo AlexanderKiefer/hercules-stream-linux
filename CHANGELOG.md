@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-26
+
+First version for the Stream 200 XLR. How to use it: [Quick guide](https://github.com/AlexanderKiefer/hercules-stream-200-xlr-linux/blob/master/docs/GUIDE.md),
+[Kurzanleitung](https://github.com/AlexanderKiefer/hercules-stream-200-xlr-linux/blob/master/docs/ANLEITUNG.md).
+
+### Known limits
+- Tested on SteamOS only. Reports from other distributions are welcome.
+- Not tested: whether others in Discord still hear you while the speaker button is on. Use the microphone
+  mute button (Mute XLR) to mute yourself.
+- Line in, optical, music and aux on a knob are not tested.
+- There is no ready-made input with only the audience mix yet, for example for OBS.
+
 ### Changed
 - **The project now supports only the Stream 200 XLR** and is called Hercules Stream 200 XLR Linux Integration.
   For a Stream 100 use the original project, cont1nuity/hercules-stream-linux.
