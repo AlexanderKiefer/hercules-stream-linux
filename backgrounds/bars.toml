@@ -1,0 +1,61 @@
+# Bar colours that go with the pictures: knobs 1 to 4, the bar behind the level, the marker.
+# A file like this in ~/.config/hercules-stream/backgrounds/ does the same for your own pictures.
+[aurora]
+bars = ["#3ddc97", "#38bdf8", "#a78bfa", "#facc15"]
+background = "#0d2530"
+marker = "#e6fff6"
+
+[blocks]
+bars = ["#4fc0dc", "#f0994a", "#8bd46e", "#c9d6df"]
+background = "#0e1d2a"
+marker = "#eef8ff"
+
+[bubbles]
+bars = ["#ff6fae", "#8a8cff", "#57c7ff", "#ffb86b"]
+background = "#25163a"
+marker = "#fff0fb"
+
+[hexagon]
+bars = ["#ff5a4f", "#ff9a3c", "#ffd34d", "#d6d8e0"]
+background = "#1c1d24"
+marker = "#fff3ec"
+
+[lines]
+bars = ["#ffd400", "#ffffff", "#ff9500", "#9a9a9a"]
+background = "#1c1c1c"
+marker = "#ffffff"
+
+[mountains]
+bars = ["#8fb3ff", "#f2a7b5", "#ffd08a", "#9be0c9"]
+background = "#121f38"
+marker = "#f2f5ff"
+
+[nebula]
+bars = ["#ff5fa2", "#8b7bff", "#4fc3ff", "#c77dff"]
+background = "#241a3f"
+marker = "#f0e6ff"
+
+[pixel]
+bars = ["#f25c54", "#f7c948", "#5bc27a", "#5aa9e6"]
+background = "#171238"
+marker = "#fff6c8"
+
+[retro]
+bars = ["#ff5a4d", "#ffcf40", "#63d471", "#6fb7ff"]
+background = "#062c2e"
+marker = "#ffffff"
+
+[synthwave]
+bars = ["#ff4fb4", "#ffb13b", "#37d7ff", "#b26bff"]
+background = "#2a0e45"
+marker = "#ffe9fb"
+
+[topo]
+bars = ["#4fd0b0", "#b6e35a", "#ffcf5c", "#6fb8ff"]
+background = "#0d1c1a"
+marker = "#e8fff8"
+
+[waves]
+bars = ["#4db4ff", "#38d6c6", "#8fa8ff", "#ffd166"]
+background = "#0e2233"
+marker = "#eaf6ff"

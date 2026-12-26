@@ -1,0 +1,9 @@
+name = "Ocean"
+shape = "round"
+background = "waves"      # matching display background
+
+[colors]
+window = "#101a26"
+panel  = "#1a2736"
+text   = "#e4edf6"
+accent = "#3ba0ee"

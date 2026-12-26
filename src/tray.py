@@ -28,6 +28,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import daemonctl
 import paths
 from i18n import T
 import profiles
@@ -461,7 +462,6 @@ class Menu(ServiceInterface):
         self.daemon_pid = daemon_pid
         self.quit_ev = quit_ev
         self.idle = False                     # no device attached
-        self._cfgui = None                    # the running config-editor process, if any
         self._updwin = None                   # the running update window, if any
         self.update_available = None          # latest version string, once a newer release is seen
         self.check_updates = read_check_updates(cfgpath)
@@ -532,21 +532,8 @@ class Menu(ServiceInterface):
         """Launch the Tkinter config editor (configui.py) under the same interpreter that
         runs us. If it is already open, that window comes to the front. Falls back to opening the raw file
         when Tk/PIL aren't importable — e.g. an AppImage that doesn't bundle Tcl/Tk yet."""
-        gui = os.path.join(os.path.dirname(os.path.abspath(__file__)), "configui.py")
-        try:
-            have = all(importlib.util.find_spec(m) for m in ("tkinter", "PIL"))
-        except Exception:
-            have = False
-        if os.path.exists(gui) and have:
-            try:
-                os.makedirs(LOGS, exist_ok=True)
-                err = open(os.path.join(LOGS, "configui.err"), "wb")   # why the editor didn't open
-                self._cfgui = subprocess.Popen([sys.executable, gui, "--config", self.cfgpath],
-                                               start_new_session=True, stdout=err, stderr=err)
-                return
-            except Exception:
-                pass
-        self.open_config()                          # fallback: xdg-open the raw TOML
+        if not daemonctl.open_editor(self.cfgpath):
+            self.open_config()                          # fallback: xdg-open the raw TOML
 
     def _clicked(self, mid):
         if mid == MI_CONFIG:
@@ -567,6 +554,7 @@ class Menu(ServiceInterface):
         elif mid == MI_RESTART:
             self._restart()
         elif mid == MI_QUIT:
+            daemonctl.close_editor()
             try:
                 os.kill(self.daemon_pid, signal.SIGTERM)
             except Exception:

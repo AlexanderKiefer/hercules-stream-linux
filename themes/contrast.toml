@@ -1,0 +1,9 @@
+name = "Contrast"
+shape = "square"
+background = "lines"      # matching display background
+
+[colors]
+window = "#000000"
+panel  = "#000000"
+text   = "#ffffff"
+accent = "#ffd400"

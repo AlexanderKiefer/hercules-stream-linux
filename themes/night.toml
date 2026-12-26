@@ -1,0 +1,9 @@
+name = "Night"
+shape = "round"
+background = "nebula"      # matching display background
+
+[colors]
+window = "#17162a"
+panel  = "#211f3a"
+text   = "#eceaf8"
+accent = "#8b5cf6"

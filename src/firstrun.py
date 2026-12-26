@@ -35,6 +35,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from i18n import T
+import paths                                               # noqa: E402
 from paths import ROOT
 
 TEMPLATE = os.path.join(ROOT, "config.example.toml")
@@ -373,6 +374,18 @@ def welcome_seen():
         pass
 
 
+def welcome_on():
+    return not os.path.exists(_welcome_marker())
+
+
+def welcome_again():
+    """Show it at the next start and the ones after it."""
+    try:
+        os.unlink(_welcome_marker())
+    except OSError:
+        pass
+
+
 def welcome():
     """Called when the outputs exist. Shows the window of welcome.py once per program start until
     the user switches it off there. Without Tk a plain message appears one single time instead.
@@ -387,7 +400,7 @@ def welcome():
         os.makedirs(LOGS, exist_ok=True)
         with open(os.path.join(LOGS, "welcome.err"), "wb") as err:
             subprocess.Popen([sys.executable, os.path.join(SRC, "welcome.py")],
-                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err)
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err, pass_fds=paths.MOUNT)
         return "window"
     text = T("Please select these two devices in the sound settings of Linux:") + "\n%s\n%s" % WANT
     if graphic:

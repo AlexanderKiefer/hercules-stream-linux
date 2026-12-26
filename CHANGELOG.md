@@ -11,6 +11,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **New editor:** the device is shown as a picture. Click a knob, a button or a page to set it up.
+- **Themes** for the windows: Night, Round, Square, Pixel, Ocean, Synthwave, Light, Contrast and Retro, which is
+  the look used so far. A theme is a small text file, you can add your own (`themes/README.md`).
+- **12 display backgrounds** to choose from. A new theme also sets its matching background, unless you use
+  your own picture or colour. A background brings bar colours that go with it.
+- Icons and colours are chosen from pictures, help texts are behind a question mark.
+- **More button actions**, chosen from fields with a symbol: hold to mute (or to talk), solo, volume steps, set
+  the levels of several tracks at once, media keys, play a sound, open a website, file or program, keyboard
+  shortcuts and changing the profile. One whole mix (creator or audience), Line In and Optical can be muted too.
+- Drag a knob or button in the picture onto another one to swap them, also on another page. With Ctrl it is copied.
+  Sources and actions can be dragged onto the picture as well.
+- **Five more languages:** French, Spanish, Brazilian Portuguese, Italian and Polish. They were translated with the
+  help of AI, corrections are welcome (`languages/README.md`).
+- Settings: a switch brings the start message with the sound settings back.
+- **Lock** at the bottom left of the editor: only the picture of the device stays and shows levels, volumes and mutes
+  live. Buttons can be pressed, knobs pushed and turned (wheel or drag) with the mouse. The next start opens the window
+  the same way. Not in the Retro theme.
+- **The window opens when the software starts**, also at login. Closing it leaves the software in the tray. Starting the
+  software a second time shows the window again.
+- **Always in front**: a new setting keeps the window above all others.
+- Many level changes in a row no longer pile up: only the latest one is sent to the device.
+- The editor suggests a name and an icon that fit the chosen source or action.
+
+### Changed
+- A new page starts empty, without Master on the first knob.
+- Programs started by a button no longer get the environment of the AppImage.
+
+### Fixed
+- An editor still open after quitting lost its pictures and could not be closed any more. Quit now closes it too and
+  offers to save first.
+- After changing the language, the editor could be opened a second time.
+- Many pages or long page names no longer push buttons out of the window.
+- The connection state in the editor stopped changing after a list was open for more than a second.
+
 ## [1.3.1] - 2026-12-26
 
 ### Added

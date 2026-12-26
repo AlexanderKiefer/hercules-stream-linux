@@ -1,0 +1,10 @@
+name = "Round"
+shape = "round"
+radius = 13
+background = "bubbles"      # matching display background
+
+[colors]
+window = "#2a1836"
+panel  = "#361f45"
+text   = "#fbeefa"
+accent = "#e85fa8"

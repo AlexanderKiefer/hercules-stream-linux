@@ -74,11 +74,40 @@ Click the tray icon, then **Configure…**.
 - Changes appear on the device at once. **Save** keeps them, **Revert** goes back to the saved state.
 - **Match:** `hw:…` is a track in the device. A program name such as `spotify`, `browser` or `default` is
   controlled in Linux. Separate several names with `|`.
-- **Background:** a colour or a picture, ideally 480 × 272 pixels.
+- **Theme** (top right) changes the look of the window; "Retro" is the plain one with tables.
+- **Background:** a colour, one of the 12 supplied pictures or your own, ideally 480 × 272 pixels.
 - **Profiles:** **New…** makes a copy. A profile is in use as soon as you select it.
 - **Reset to default** exists only for the Default profile. The previous state stays as `config.toml.bak`.
 
 The software starts at login only if you switch that on in the tray menu.
+
+## Button actions
+
+| Action | What happens |
+|---|---|
+| Mute source / Hold | switch a source, or only while you press (with a muted source: push to talk) |
+| Solo | mutes all other tracks of the device, the next press brings them back |
+| Volume / Set levels | one source louder, quieter or fixed / several tracks at once |
+| Media, Sound | play / pause, change the track, play a sound file |
+| Website, File, Program, Command | open or start |
+| Shortcut | presses keys like a keyboard (needs access to `/dev/uinput`, SteamOS has it) |
+| Page, Profile | change |
+
+Drag in the picture to swap two knobs or two buttons, also onto another page; with **Ctrl** it is copied. Sources
+and actions can be dragged from the right onto the picture.
+
+Own icons: best a square PNG with a transparent background, shown with 32 x 32 pixels.
+
+## Using the device from the window
+
+The **padlock** at the bottom left of the picture hides all settings. The picture then shows levels, volumes and mutes live,
+and clicks operate the device: press buttons, click a knob (mutes it in the selected mix), turn a knob with the wheel or
+by dragging (up or right = louder). The ring around the knob shows the volume in the selected mix; the device takes it over
+when you let go. Grey bars are muted. Creator/Audience, Link and the headphone dial only work on the device. There is no level for
+Optical. A second click on the padlock brings the settings back. The Retro theme has no padlock.
+
+The window opens when the software starts, locked or not, as you last used it. Closing it leaves the software in the tray.
+Under **Settings** you can keep the window always in front.
 
 ## If something does not work
 

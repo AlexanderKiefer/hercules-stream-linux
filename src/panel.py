@@ -9,6 +9,7 @@ few milliseconds.
 import os
 import struct
 
+import paths
 import render
 import sm200
 from i18n import T
@@ -36,11 +37,43 @@ def _bgr(rgb):
     return bytes((rgb[2], rgb[1], rgb[0], 0))
 
 
+def backgrounds():
+    """{name: path} of the supplied pictures (backgrounds/) and the user's own ones in
+    ~/.config/hercules-stream/backgrounds."""
+    out = {}
+    for folder in (os.path.join(paths.ROOT, "backgrounds"),
+                   os.path.join(os.path.dirname(paths.default_config()), "backgrounds")):
+        for f in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
+            stem, ext = os.path.splitext(f)
+            if ext.lower() in (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"):
+                out[stem] = os.path.join(folder, f)
+    return out
+
+
+def bar_colours():
+    """{picture: {"bars": [4 colours], "background", "marker"}} from bars.toml beside the pictures."""
+    from audio import toml
+    out = {}
+    for folder in (os.path.join(paths.ROOT, "backgrounds"),
+                   os.path.join(os.path.dirname(paths.default_config()), "backgrounds")):
+        try:
+            with open(os.path.join(folder, "bars.toml"), "rb") as fh:
+                for name, look in toml.load(fh).items():
+                    for c in look["bars"] + [look["background"], look["marker"]]:
+                        render.parse_rgb(c)
+                    out[name] = look
+        except FileNotFoundError:
+            pass
+        except Exception as e:                   # the user's file: the colours stay as they are
+            print("  (bars.toml in %s: %s)" % (folder, e))
+    return out
+
+
 def background_image(rend, spec):
-    """`spec` = a colour, or the path of a picture (scaled to fill, centre kept)."""
+    """`spec` = a colour, the name of a picture (backgrounds()) or a path (scaled to fill, centre kept)."""
     from PIL import Image, ImageOps
     size, spec = (480, 272), spec or BACKGROUND
-    path = rend.resolve(spec) if os.path.sep in spec else None
+    path = rend.resolve(spec) if os.path.sep in spec else backgrounds().get(spec)
     try:
         if path:
             return ImageOps.fit(Image.open(path).convert("RGB"), size)

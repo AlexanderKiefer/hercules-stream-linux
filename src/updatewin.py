@@ -11,6 +11,7 @@ from tkinter import ttk
 
 import configui
 import daemonctl
+import themes
 import updates
 from i18n import T
 
@@ -137,10 +138,7 @@ if __name__ == "__main__":
     if lock is None:                                 # already open
         sys.exit()
     root = tk.Tk()
-    try:
-        ttk.Style().theme_use("clam")
-    except tk.TclError:
-        pass
+    themes.use(root)
     UpdateWindow(root, *sys.argv[1:3])
     daemonctl.bring_up(root)
     root.mainloop()

@@ -1,0 +1,10 @@
+name = "Synthwave"
+shape = "round"
+radius = 4
+background = "synthwave"      # matching display background
+
+[colors]
+window = "#1a0733"
+panel  = "#270f45"
+text   = "#ffe9fb"
+accent = "#ff4fb4"

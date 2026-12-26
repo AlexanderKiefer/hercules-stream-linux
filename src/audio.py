@@ -13,6 +13,8 @@ import sys
 import threading
 import time
 
+import actions
+
 try:                                 # stdlib on 3.11+; tomli on older source installs
     import tomllib as toml
 except ImportError:                  # pragma: no cover
@@ -205,10 +207,10 @@ def do_button(action, verbose, npages, cur):
     scheme, _, arg = action.partition(":")
     if scheme == "mute":
         mute_toggle(arg, verbose)
-    elif scheme == "cmd":
+    elif scheme in actions.SCHEMES:
         if verbose:
-            print(f"  cmd: {arg}")
-        subprocess.Popen(arg, shell=True)
+            print(f"  {scheme}: {arg}")
+        actions.run(scheme, arg)
     elif scheme == "page":
         if arg == "next":
             return (cur + 1) % npages
@@ -421,6 +423,8 @@ class AudioWorker(threading.Thread):
             mute_toggle(item[1], self.verbose)
             st = lane_state(item[1])         # read back the true state
             self.results.put(("lane", item[1], st["pct"], st["muted"]))
+        elif kind == "sinkmute":
+            _pactl("set-sink-mute", item[1], "toggle")
         elif kind == "button":
             do_button(item[1], self.verbose, 1, 0)   # non-page actions only
         elif kind == "sync":

@@ -128,7 +128,7 @@ def open_window(current, latest=None):
     cmd = [sys.executable, os.path.join(paths.SRC, "updatewin.py"), current] + ([latest] if latest else [])
     with open(os.path.join(paths.LOGS, "update.err"), "wb") as err:
         return subprocess.Popen(cmd, start_new_session=True, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.DEVNULL, stderr=err)
+                                stdout=subprocess.DEVNULL, stderr=err, pass_fds=paths.MOUNT)
 
 
 def open_page(url=RELEASES_URL):
@@ -143,8 +143,13 @@ def fresh_env():
     """Environment for a new start of the AppImage, without what points into the mounted old one:
     its certificate file is gone as soon as the old program ends."""
     mount = os.environ.get("APPDIR")
-    return {k: v for k, v in os.environ.items()
-            if not (mount and v.startswith(mount)) and k not in ("APPIMAGE", "ARGV0", "HERCULES_WELCOME")}
+    env = {k: v for k, v in os.environ.items() if k not in ("APPIMAGE", "ARGV0", "HERCULES_WELCOME", "HERCULES_WINDOW")}
+    for k, v in list(env.items()) if mount else ():
+        if mount in v:                           # lists like PATH keep their other entries
+            env[k] = ":".join(p for p in v.split(":") if not p.startswith(mount))
+            if not env[k]:
+                del env[k]
+    return env
 
 
 def relaunch(pid, cmd):

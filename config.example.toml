@@ -30,6 +30,16 @@ verbose         = false  # log each action
 #
 # Action buttons (4) per page. Action string = scheme:arg
 #   mute:<match>   toggle mute of a sink-input (or "default")
+#   vol:<match>:<+n|-n>   louder / quieter in percent
+#   vol:<match>:<n>       set this level (vol also works for hw: tracks)
+#   hold:<match>   mute while the button is held (or open, if it is muted: push to talk)
+#   solo:hw:<track>   mute all other tracks, press again to undo
+#   mix:game=70/50,chat=40   set levels in percent: creator/audience, or one for both
+#   mute:creator / mute:audience   one whole mix
+#   key:ctrl+shift+m   press a keyboard shortcut (Ctrl+Y=29+21: with key codes, as the editor writes it)
+#   media:playpause|next|prev|stop   the media player that is running
+#   open:<address or file>   app:<id of its .desktop file>   sound:<file>   start or show something
+#   profile:<name>   use another profile
 #   cmd:<shell>    run a shell command
 #   page:next|prev|<n>   switch page  (the device has no dedicated page key)
 #   none           do nothing
@@ -38,7 +48,7 @@ verbose         = false  # log each action
 # [ui] and all per-page icons/labels/colors fields are optional. The display uses
 # background, icons, labels, colors, vu_bg_color and vu_cap_color.
 [ui]
-background     = "#101018"  # display background: a color or the path of a picture (480x272)
+background     = "#101018"  # display background: a color, a name from backgrounds/ or the path of a picture (480x272)
 check_updates  = false   # AppImage only: on startup check GitHub for a newer release and notify
                         # (the tray's "Check for updates automatically" toggles this too)
 vu_cap_color   = "#ffffff"  # marker on the level bars

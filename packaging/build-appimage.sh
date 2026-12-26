@@ -99,7 +99,8 @@ cp -r "$ROOT/src" "$PAY/src"
 find "$PAY/src" -name __pycache__ -type d -prune -exec rm -rf {} +
 rm -f "$PAY/src/build_overrides.toml"   # never ship a dev-local override; --set re-bakes it below
 sed -i "s/^VERSION = .*/VERSION = \"$VERSION\"/" "$PAY/src/ui.py"   # tray/help version
-cp -r "$ROOT/fonts" "$PAY/fonts"
+cp -r "$ROOT/fonts" "$ROOT/themes" "$ROOT/backgrounds" "$ROOT/languages" "$PAY/"
+rm -f "$PAY/backgrounds/make.py"
 cp "$ROOT/config.example.toml" "$ROOT/99-hercules-stream.rules" "$PAY/"
 [ -f "$ROOT/LICENSE" ] && cp "$ROOT/LICENSE" "$PAY/"
 # icons: pre-render the SVG set to 32x32 PNG (drops the runtime rsvg-convert dependency;

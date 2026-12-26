@@ -11,11 +11,13 @@ from tkinter import ttk
 import audio
 import configui
 import firstrun
+import themes
 from i18n import T
 
 
 class Welcome:
     def __init__(self, root):
+        self.th = themes.use(root)
         self.root, self.parent = root, os.getppid()
         root.title("Hercules Stream 200 XLR")
         root.resizable(False, False)
@@ -46,7 +48,7 @@ class Welcome:
             self.state[r].grid(row=r, column=2, sticky="w", padx=(16, 0))
         line(T("In Discord, select %s as microphone too.") % firstrun.WANT[1])
         line(T("The input \"Multichannel\" is not only your microphone: it also carries games and system sound."))
-        line(T("This program does not change these settings itself."), foreground="#777")
+        line(T("This program does not change these settings itself."), foreground=self.th.muted)
 
         self.hide = tk.BooleanVar(value=False)
         ttk.Checkbutton(f, text=T("Do not show this again"), variable=self.hide).pack(anchor="w", pady=(4, 12))
@@ -65,7 +67,7 @@ class Welcome:
         for lab, now, want in zip(self.state, firstrun.selected_devices(), firstrun.WANT):
             good = now == want
             lab.config(text="✓ " + T("selected") if good else T("please select"),
-                       foreground="#2a7" if good else "#a70")
+                       foreground=self.th.ok if good else self.th.warn)
         self.root.after(1500, self.update)
 
     def guide(self):
@@ -86,9 +88,5 @@ if __name__ == "__main__":
     if audio.toml is None:
         sys.exit("needs Python 3.11+ (tomllib)")
     root = tk.Tk()
-    try:
-        ttk.Style().theme_use("clam")
-    except tk.TclError:
-        pass
     Welcome(root)
     root.mainloop()

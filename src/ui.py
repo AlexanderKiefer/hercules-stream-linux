@@ -14,6 +14,8 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import audio
+import daemonctl
+import paths
 from paths import ICONS, ROOT, LOGS, config_path, default_config
 
 VERSION = "dev"                  # stamped with the release version by packaging/build-appimage.sh
@@ -59,7 +61,7 @@ def spawn_tray(cfgpath, dbg, state_path=None):
     try:
         os.makedirs(LOGS, exist_ok=True)
         err = open(os.path.join(LOGS, "tray.err"), "wb")   # why a tray didn't appear
-        t = subprocess.Popen(cmd, stdout=err, stderr=err)
+        t = subprocess.Popen(cmd, stdout=err, stderr=err, pass_fds=paths.MOUNT)
         dbg.log("tray spawned pid %d", t.pid)
         return t
     except Exception as e:
@@ -77,6 +79,7 @@ def load_config(cfgpath):
 
 def selftest():
     """Offline: the bundled config parses and every module's own checks pass."""
+    import actions
     import render
     import stream200
     ok = audio.selftest()
@@ -96,12 +99,17 @@ def selftest():
                 ok = False
     print("  config.example.toml: pages, colours, icons, lanes checked")
     import i18n
+    import livelink
     import mutes
     import panel
     import profiles
+    import themes
     ok = i18n.selftest() and ok
     ok = profiles.selftest() and ok
+    ok = themes.selftest() and ok
     ok = mutes.selftest() and ok
+    ok = livelink.selftest() and ok
+    ok = actions.selftest() and ok
     import updates
     ok = updates.selftest() and ok
     ok = panel.selftest(cfg) and ok
@@ -145,7 +153,12 @@ def main():
     if cv > CONFIG_VERSION:
         print("note: config_version %d is newer than this build understands (%d) — "
               "unknown keys are ignored; compare with config.example.toml" % (cv, CONFIG_VERSION))
+    if daemonctl.daemon_pid() not in (None, os.getpid()) and daemonctl.daemon_program():      # started twice: show its window
+        daemonctl.open_editor(cfgpath)
     lock = single_instance()                 # held (fd open) until the process exits
+    if os.environ.get("DISPLAY") and not os.environ.get("HERCULES_WINDOW"):
+        os.environ["HERCULES_WINDOW"] = "1"      # not again after a restart in place
+        daemonctl.open_editor(cfgpath)
     import stream200
     reload = stream200.run_daemon(cfg, cfgpath=cfgpath, debug="--debug" in args, tray=spawn_tray)
     lock.close()

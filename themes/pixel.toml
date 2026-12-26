@@ -1,0 +1,9 @@
+name = "Pixel"
+shape = "pixel"
+background = "pixel"      # matching display background
+
+[colors]
+window = "#120f30"
+panel  = "#1f1a45"
+text   = "#f0ecd0"
+accent = "#e8b83a"

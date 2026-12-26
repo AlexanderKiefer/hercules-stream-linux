@@ -7,6 +7,7 @@ Layout: src/ (code), icons/ (user-selectable), fonts/ (labels), logs/ (run outpu
 checkout), config.toml + start.sh at the root.
 """
 import os
+import stat
 
 ROOT        = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # src/ -> repo root
 SRC         = os.path.join(ROOT, "src")
@@ -93,4 +94,23 @@ def install_target():
     return INSTALL_APPIMAGE if _is_ephemeral(src) else os.path.realpath(src)
 
 
+def _mount_fds():
+    """The AppImage stays mounted while a process holds the pipe its runtime opened before it started
+    us. subprocess closes it for a child, so a window that may outlive us gets it with pass_fds."""
+    if not os.environ.get("APPIMAGE"):
+        return ()
+    out = []
+    try:
+        for n in map(int, os.listdir("/proc/self/fd")):
+            try:
+                if n > 2 and os.get_inheritable(n) and stat.S_ISFIFO(os.fstat(n).st_mode):
+                    out.append(n)
+            except OSError:                      # the one listdir used
+                pass
+    except OSError:
+        pass
+    return tuple(out)
+
+
+MOUNT       = _mount_fds()
 PCAP        = os.path.join(ROOT, "dev", "pcap")  # optional local USB captures (sm200.py selftest)

@@ -1,0 +1,9 @@
+name = "Square"
+shape = "square"
+background = "blocks"      # matching display background
+
+[colors]
+window = "#0f1c28"
+panel  = "#182835"
+text   = "#e6eff4"
+accent = "#2f9db8"

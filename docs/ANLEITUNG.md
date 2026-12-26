@@ -74,11 +74,41 @@ Klick auf das Symbol im Tray, dann **Einstellungen…**.
 - Änderungen erscheinen sofort am Gerät. **Speichern** behält sie, **Verwerfen** holt den gespeicherten Stand zurück.
 - **Quelle:** `hw:…` ist eine Spur im Gerät. Ein Programmname wie `spotify`, `browser` oder `default` wird unter
   Linux geregelt. Mehrere Namen trennst du mit `|`.
-- **Hintergrund:** Farbe oder Bild, am besten 480 × 272 Pixel.
+- **Aussehen** (oben rechts) ändert die Fenster; „Retro“ ist die schlichte Ansicht mit Tabellen.
+- **Hintergrund:** Farbe, eines der 12 mitgelieferten Bilder oder ein eigenes, am besten 480 × 272 Pixel.
 - **Profile:** **Neu…** legt eine Kopie an. Ein Profil gilt, sobald du es auswählst.
 - **Auf Standard zurücksetzen** gibt es nur beim Profil Default. Der alte Stand bleibt als `config.toml.bak`.
 
 Beim Anmelden startet die Software nur, wenn du das im Tray-Menü einschaltest.
+
+## Aktionen für Tasten
+
+| Aktion | Was passiert |
+|---|---|
+| Stumm / Halten | Quelle umschalten, oder nur solange du drückst (bei stummer Quelle: Push-to-Talk) |
+| Allein | alle anderen Spuren des Geräts stumm, nächster Druck holt sie zurück |
+| Lautstärke / Pegel setzen | eine Quelle lauter, leiser oder fest / mehrere Spuren auf einmal |
+| Medien, Klang | Play / Pause, Titel wechseln, eine Klangdatei abspielen |
+| Webseite, Datei, Programm, Befehl | öffnen oder starten |
+| Kürzel | drückt Tasten wie eine Tastatur (braucht Zugriff auf `/dev/uinput`, unter SteamOS vorhanden) |
+| Seite, Profil | wechseln |
+
+Ziehen im Gerätebild tauscht zwei Regler oder zwei Tasten, auch auf eine andere Seite; mit **Strg** wird kopiert.
+Quellen und Aktionen lassen sich von rechts auf das Bild ziehen.
+
+Eigene Symbole: am besten ein quadratisches PNG mit transparentem Hintergrund, angezeigt mit 32 x 32 Pixeln.
+
+## Gerät im Fenster bedienen
+
+Das **Schloss** unten links im Gerätebild blendet alle Einstellungen aus. Das Bild zeigt dann live Pegel, Lautstärken und
+Stummschaltungen, und Klicks bedienen das Gerät: Tasten drücken, Regler anklicken (stumm im gewählten Mix), Regler
+drehen mit Mausrad oder durch Ziehen (nach oben oder rechts = lauter). Der Ring am Regler zeigt die Lautstärke im
+gewählten Mix, das Gerät übernimmt sie beim Loslassen. Graue Balken sind stumm. Creator/Audience, Link und der Kopfhörerregler gehen nur am
+Gerät. Für „Optisch“ gibt es keinen Pegel. Ein zweiter Klick auf das Schloss holt die Einstellungen zurück. Im Theme Retro
+gibt es das Schloss nicht.
+
+Beim Start öffnet sich das Fenster so, wie du es zuletzt genutzt hast, gesperrt oder nicht. Schließt du es, läuft die
+Software im Tray weiter. Unter **Einstellungen** lässt sich das Fenster immer im Vordergrund halten.
 
 ## Wenn etwas nicht klappt
 

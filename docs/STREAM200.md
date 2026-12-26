@@ -47,7 +47,8 @@ creator selected). The display shows that on the bars of this mix.
 
 - **op 0x04 type 4:** byte 32 = switch, byte 36 = the same bit to mute or 0 to release. Bits 0–7 = tracks
   in the creator mix, 8–15 = tracks in the audience mix. The Windows app sends one switch per frame.
-- **op 0x04 type 2:** gain in dB (float, byte 28) for the bits in byte 24. Not used here.
+- **op 0x04 type 2:** level in dB (float, byte 28) for the bit in byte 24, same bits as above. dB =
+  40.28 * log10(percent / 100), from the crossfader of the Windows app; the telemetry then reports that percentage.
 - **op 0x06 type 1:** button LEDs: bytes 16 / 20 / 24 = mask / normal / muted. Bits 0–3 = action buttons,
   16 = speaker. Bit 15 is set by the Windows app at start, meaning unknown.
 - **op 0x05 type 0x20:** level of a knob whose sound is not a device track: byte 16 = knob, 40 = mix (the

@@ -5,8 +5,12 @@ Dependency-free (stdlib). The daemon's single-instance lock file holds its pid
 from any process in the same session, whether the editor was launched from the tray or standalone.
 """
 import fcntl
+import importlib.util
 import os
 import signal
+import stat
+import subprocess
+import sys
 import tempfile
 
 import paths
@@ -70,13 +74,57 @@ def only_window(name):
     return f
 
 
-def bring_up(root):
-    """Show a Tk window in front, now and whenever only_window() of a second start asks for it."""
+def open_editor(cfgpath):
+    """The settings window as its own process; an open one comes to the front. False without Tk."""
+    if not all(importlib.util.find_spec(m) for m in ("tkinter", "PIL")):
+        return False
+    try:
+        os.makedirs(paths.LOGS, exist_ok=True)
+        with open(os.path.join(paths.LOGS, "configui.err"), "ab") as err:      # why it did not open
+            subprocess.Popen([sys.executable, os.path.join(paths.SRC, "configui.py"), "--config", cfgpath],
+                             start_new_session=True, stdin=subprocess.DEVNULL, stdout=err, stderr=err,
+                             pass_fds=paths.MOUNT)
+        return True
+    except OSError:
+        return False
+
+
+def close_editor():
+    """Ask an open editor to close; it offers to save first."""
+    rt = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
+    try:
+        with open(os.path.join(rt, "hercules-stream-editor.lock"), "r+") as f:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return                           # nobody holds it: the number in it is an old one
+            except OSError:
+                pid = int(f.read())
+        if _handles(pid, signal.SIGUSR2):
+            os.kill(pid, signal.SIGUSR2)
+    except (OSError, ValueError):
+        pass
+
+
+def mount_of(pid):
+    """Our own copies of what keeps the AppImage of `pid` mounted (paths.MOUNT)."""
+    out = []
+    for n in paths.MOUNT:
+        try:
+            if stat.S_ISFIFO(os.stat("/proc/%d/fd/%d" % (pid, n)).st_mode):
+                out.append(os.open("/proc/%d/fd/%d" % (pid, n), os.O_RDONLY | os.O_NONBLOCK))
+        except OSError:
+            pass
+    return out
+
+
+def bring_up(root, stays=lambda: False):
+    """Show a Tk window in front, now and whenever only_window() of a second start asks for it.
+    stays() = keep it above all other windows."""
     def front(*_):
         root.deiconify()
         root.lift()
         root.attributes("-topmost", True)        # lift() alone is ignored by some desktops
-        root.after(500, lambda: root.attributes("-topmost", False))
+        root.after(500, lambda: root.attributes("-topmost", stays()))
     signal.signal(signal.SIGUSR1, lambda *_: root.after_idle(front))
     root.after(100, front)
 

@@ -16,7 +16,7 @@ owns the switch). New scripts resolve data dirs through `paths`; don't hardcode 
 Only the Default profile follows a changed bundled template. `-c <file>` bypasses profiles.
 
 **Language** (`src/i18n.py`): visible texts are English in the code inside `T("...")`, the German
-table is in `i18n.py`. The choice is one word in the file `language` next to `config.toml`, English
+table is in `i18n.py`, the others in `languages/`. The choice is one word in the file `language` next to `config.toml`, English
 without it, the same for all profiles. `ui.py --selftest` fails if a `T()` text has no translation.
 Log lines for developers stay English.
 
@@ -122,3 +122,7 @@ profiles; **Reset to default** exists only for the Default profile and restores 
 raw-file editing when Tk/PIL are missing. The AppImage already bundles `_tkinter` + Tcl/Tk
 (python-appimage ships them) — `AppRun` re-exports `TCL_LIBRARY`/`TK_LIBRARY` so the editor runs
 from the AppImage too.
+
+**Locked window** (`src/livelink.py`): the editor connects to `$XDG_RUNTIME_DIR/hercules-stream.sock`, one JSON value per
+line. The daemon sends page, volumes, mutes, mix and levels 20 times a second, the editor sends clicks (`_Daemon.remote`).
+The telemetry holds no sound levels, so they are measured with `parec` on the PC, only while a window is locked.

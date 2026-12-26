@@ -4,6 +4,7 @@ Decoded from a capture of the Windows app with every button pressed (2026-12-25)
 16 mute switches: bit 0-7 = the tracks in the creator mix, bit 8-15 = the same in the audience
 mix. It reports them in every telemetry frame (bytes 100-101).
 """
+import math
 import struct
 from collections import deque
 
@@ -23,6 +24,14 @@ def mute_frame(bit, on):
     return struct.pack("<IBBBB2I16x2I", 40, 1, 4, 0, 0, 0, 4, bit, bit if on else 0)
 
 
+def level_frame(bit, percent):
+    """op 0x04 type 2: level of one track in one mix. The device takes dB; 40.28 * log10 fits the 312
+    values the Windows app sent, and the telemetry then reports exactly this percentage."""
+    percent = max(0, min(100, percent))
+    db = 40.28 * math.log10(percent / 100) if percent else -120.0
+    return struct.pack("<IBBBB2I8xIf8x", 40, 1, 4, 0, 0, 0, 2, bit, db)
+
+
 def led_frame(mask, idle, muted):
     """op 0x06 type 1: LEDs in `mask`; `idle` / `muted` select the two states, neither = off."""
     return struct.pack("<IBBBB6I", 32, 1, 6, 0, 0, 0, 1, mask, idle, muted, 0)
@@ -37,6 +46,7 @@ class Mutes:
         self.mask = 0                    # as reported by the device
         self.mic = None                  # wanted microphone state, None = not known yet
         self.leds = {}
+        self.before = None               # switches that were on before a solo
 
     def set(self, bits, on):
         self.log("DEVICE mute %04x %s", bits, "on" if on else "off")
@@ -58,6 +68,40 @@ class Mutes:
             self.set(ALL & ~MIC if self.mic else ALL, False)
         else:
             self.set(ALL, True)
+
+    def toggle(self, bits):
+        """Mute these switches, or release them if all are on. The microphone stays as on the PC."""
+        if self.mask & bits == bits:
+            self.set(bits & ~MIC if self.mic else bits, False)
+        else:
+            self.set(bits & ~self.mask, True)
+
+    def unhold(self, bits, before):
+        """Undo a press that toggled `bits`; `before` = the switches at that time."""
+        if before & bits == bits:
+            self.set(bits, True)
+        else:
+            self.set(bits & ~before, False)
+
+    def solo(self, track):
+        """Mute every other track in both mixes; the second press restores what was before."""
+        others = ALL & ~(MIC << track)
+        if self.mask & others == others:
+            keep = (self.before or 0) | (MIC if self.mic else 0)
+            self.set(others & ~keep, False)
+            self.before = None
+        else:
+            self.before = self.mask
+            self.set(others & ~self.mask, True)
+
+    def level(self, track, creator, audience):
+        """Levels in percent, None = leave it."""
+        self.log("DEVICE level track %d creator %s audience %s", track, creator, audience)
+        for bit, percent in ((1 << track, creator), (256 << track, audience)):
+            if percent is not None:              # an older level still waiting is out of date
+                f = level_frame(bit, percent)
+                self.queue = deque(q for q in self.queue if q[:28] != f[:28])
+                self.queue.append(f)
 
     def lane(self, track):
         """Where the track is muted: 0 nowhere, 1 creator mix, 2 audience mix, 3 both. Pressing a
@@ -93,6 +137,10 @@ def selftest():
     ok = ok and led_frame(LED_SPEAKER, LED_SPEAKER, 0).hex() == (
         "2000000001060000" "0000000001000000" "0000010000000100" "0000000000000000")
     m.queue.clear()
+    for p in range(50):
+        m.level(3, p, None if p else 7)
+    ok = ok and list(m.queue) == [level_frame(256 << 3, 7), level_frame(1 << 3, 49)]
+    m.queue.clear()
     m.mask = 0x2030
     ok = ok and [m.lane(t) for t in (3, 4, 5)] == [0, 1, 3]
     m.mask = ALL
@@ -103,5 +151,18 @@ def selftest():
     ok = ok and not m.queue
     m.toggle_all()
     ok = ok and len(m.queue) == 16 and device_mask(bytes(100) + b"\xff\xff\0\0") == ALL
+    m.queue.clear()
+    m.mask = 0x0101                      # solo of track 4 with a muted microphone, then back
+    m.solo(4)
+    ok = ok and len(m.queue) == 12 and all(struct.unpack_from("<I", f, 32)[0] not in (1, 256, 16, 4096)
+                                           for f in m.queue)
+    m.queue.clear()
+    m.mask = ALL & ~0x1010
+    m.solo(4)
+    ok = ok and len(m.queue) == 12 and m.before is None
+    # bytes of the Windows app for 1 and 80 percent
+    ok = ok and [round(struct.unpack_from("<f", level_frame(1, p), 28)[0], 1) for p in (1, 50, 80, 100, 0)] == [
+        -80.6, -12.1, -3.9, 0, -120]
+    ok = ok and struct.unpack_from("<8I", level_frame(8, 50), 8)[:5] == (0, 2, 0, 0, 8)
     print("  mutes: device switches, LEDs, speaker button: %s" % ("OK" if ok else "FAIL"))
     return ok

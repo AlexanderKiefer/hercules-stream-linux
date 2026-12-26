@@ -9,8 +9,15 @@ import re
 
 import paths
 
-LANGUAGES = {"en": "English", "de": "Deutsch"}
+try:
+    import tomllib
+except ImportError:                              # Python 3.10
+    import tomli as tomllib
+
+LANGUAGES = {"en": "English", "de": "Deutsch", "fr": "Français", "es": "Español", "pt_BR": "Português (BR)",
+             "it": "Italiano", "pl": "Polski"}
 _lang = None
+_tables = {}
 
 
 def _file():
@@ -42,7 +49,22 @@ def set_language(code):
 
 def T(text):
     """The text in the chosen language; a text without a translation stays English."""
-    return DE.get(text, text) if language() == "de" else text
+    return table(language()).get(text, text)
+
+
+def table(code):
+    """{English: translation}. German is below, the others are in languages/<code>.toml."""
+    if code == "de":
+        return DE
+    if code not in _tables:
+        _tables[code] = {}
+        if code != "en":
+            try:
+                with open(os.path.join(paths.ROOT, "languages", code + ".toml"), "rb") as fh:
+                    _tables[code] = tomllib.load(fh)
+            except (OSError, ValueError) as e:             # stays English
+                print("language %s: %s" % (code, e))
+    return _tables[code]
 
 
 DE = {
@@ -94,6 +116,9 @@ DE = {
     "Choose a custom icon image": "Eigenes Symbol wählen", "Pick a colour": "Farbe wählen",
     "Picture…": "Bild…", "Choose a background picture": "Hintergrundbild wählen",
     "Display": "Anzeige", "Colours": "Farben",
+    "Show the start message": "Startmeldung anzeigen",
+    "The window with the sound settings to choose. \"Do not show this again\" there switches it off here too.":
+        "Das Fenster mit den Toneinstellungen, die du wählen solltest. „Nicht mehr anzeigen“ dort schaltet es auch hier aus.",
     "Check for updates on startup": "Beim Start nach Updates suchen",
     "Background": "Hintergrund", "Bar background": "Balken-Hintergrund",
     "Bar marker": "Balken-Markierung",
@@ -101,7 +126,71 @@ DE = {
     "for updates automatically' toggles this too).":
         "Nur AppImage: beim Start auf GitHub nach einer neuen Version sehen und Bescheid geben "
         "(auch im Tray-Menü schaltbar).",
-    "A colour, or the path of a picture (480x272).": "Eine Farbe oder der Pfad eines Bildes (480x272).",
+    "A colour, the name of a supplied picture, or the path of your own (480x272).":
+        "Eine Farbe, der Name eines mitgelieferten Bildes oder der Pfad eines eigenen (480x272).",
+    # themes, device view
+    "Theme": "Aussehen", "Device": "Gerät", "Knob %d": "Regler %d", "Button %d": "Taste %d",
+    "What the knob controls. The tracks from XLR to Optical are mixed inside the device, with their own "
+    "level for you (creator) and for your stream (audience). A program is controlled on the PC.":
+        "Was der Regler steuert. Die Spuren von XLR bis Optisch mischt das Gerät selbst, mit eigenem Pegel für "
+        "dich (Creator) und für deinen Stream (Audience). Ein Programm wird am PC geregelt.",
+    "What a press does. Name and icon follow your choice until you set your own.":
+        "Was ein Druck auslöst. Name und Symbol richten sich nach deiner Wahl, bis du eigene einstellst.",
+    "Shown with 32 x 32 pixels. Your own picture is best a square PNG with a transparent background. JPG, BMP, "
+    "GIF (no animation) and SVG work too. Large pictures are made smaller, small ones stay small.":
+        "Angezeigt mit 32 x 32 Pixeln. Am besten ist ein quadratisches PNG mit transparentem Hintergrund. JPG, "
+        "BMP, GIF (ohne Animation) und SVG gehen auch. Große Bilder werden verkleinert, kleine bleiben klein.",
+    "Game": "Spiel", "Chat": "Chat", "Music": "Musik", "Aux": "Aux", "XLR": "XLR", "Empty": "Leer",
+    "Volume": "Lautstärke", "Media": "Medien", "Sound": "Klang", "Website": "Webseite",
+    "Command": "Befehl", "Nothing": "Nichts", "Play / Pause": "Play / Pause", "Next track": "Nächster Titel",
+    "Previous track": "Voriger Titel", "Stop": "Stopp", "Previous page": "Vorige Seite",
+    "Standard output": "Standardausgabe", "Standard microphone": "Standardmikrofon", "Browser": "Browser",
+    "Games (programs)": "Spiele (Programme)", "Mute all": "Alles stumm", "Mute %s": "%s stumm",
+    "Louder": "Lauter", "Quieter": "Leiser", "Everything": "Alles", "File…": "Datei…", "Choose a file": "Datei wählen",
+    "Which program?": "Welches Programm?", "Which source?": "Welche Quelle?",
+    "Which source, how much?": "Welche Quelle, wie viel?", "What should happen?": "Was soll passieren?",
+    "Which sound?": "Welcher Klang?", "Address": "Adresse", "File or folder": "Datei oder Ordner",
+    "Page": "Seite", "Levels": "Pegel", "Output": "Ausgabe", "Microphone": "Mikrofon", "Games": "Spiele",
+    "Drag it in the picture onto another one to swap them, with Ctrl to copy it. The fields here can be "
+    "dragged onto the picture too.":
+        "Im Bild auf einen anderen Platz ziehen tauscht die beiden, mit Strg wird kopiert. Auch die Felder hier "
+        "lassen sich auf das Bild ziehen.",
+    "Hold": "Halten", "Solo": "Allein", "Set levels": "Pegel setzen", "File": "Datei", "Shortcut": "Kürzel",
+    "Creator mix": "Creator-Mix", "Audience mix": "Audience-Mix", "Only %s": "Nur %s",
+    "Mute which source while pressed?": "Welche Quelle beim Drücken stumm?",
+    "If the source is already muted, it is open while you hold the button (push to talk).":
+        "Ist die Quelle schon stumm, ist sie offen, solange du die Taste hältst (Push-to-Talk).",
+    "Which source stays?": "Welche Quelle bleibt?",
+    "Mutes all other tracks of the device. The next press brings them back.":
+        "Schaltet alle anderen Spuren des Geräts stumm. Der nächste Druck holt sie zurück.",
+    "Levels in percent": "Pegel in Prozent", "Which keys?": "Welche Tasten?",
+    "Click into the field and press the shortcut. The button then presses these keys. Keys the "
+    "desktop uses itself, like Super+D, may not arrive in this field.":
+        "Ins Feld klicken und das Kürzel drücken. Die Taste am Gerät drückt dann genau diese Tasten. Kürzel, die "
+        "der Desktop selbst belegt, etwa Super+D, kommen hier eventuell nicht an.",
+    "Click here and press the keys": "Hier klicken, dann drücken",
+    "No access to %s": "Kein Zugriff auf %s", "Plugins": "Plugins", "Settings": "Einstellungen",
+    "Connections to other programs, for example to switch scenes in OBS with a "
+    "button. They are not part of this version yet.":
+        "Verbindungen zu anderen Programmen, etwa um in OBS per Taste die Szene zu wechseln. In dieser "
+        "Version gibt es sie noch nicht.",
+    "Scenes, recording and stream": "Szenen, Aufnahme und Stream", "Mute and deafen": "Mikrofon und Ton stumm",
+    "planned": "geplant",
+    "Which page?": "Welche Seite?", "Which profile?": "Welches Profil?", "Which command?": "Welcher Befehl?",
+    "Sound source": "Tonquelle", "Colour": "Farbe", "Program": "Programm", "Headphone dial": "Kopfhörerregler",
+    "Own picture": "Eigenes Bild", "Own picture…": "Eigenes Bild…", "Own colour": "Eigene Farbe",
+    "Own colour…": "Eigene Farbe…", "Gradient to": "Verlauf nach", "Rename page…": "Seite umbenennen…",
+    "The look of this window. The display gets the matching background, unless it shows your own picture or colour.":
+        "Das Aussehen dieses Fensters. Die Anzeige bekommt den passenden Hintergrund, außer sie zeigt dein "
+        "eigenes Bild oder deine eigene Farbe.",
+    "mute:all switches every track in the device. The link and creator/audience buttons also keep their "
+    "built-in function.":
+        "mute:all schaltet alle Spuren im Gerät stumm. Link und Creator/Audience behalten zusätzlich ihre "
+        "feste Funktion.",
+    "Night": "Nacht", "Round": "Rund", "Square": "Eckig", "Pixel": "Pixel", "Retro": "Retro",
+    "Ocean": "Ozean", "Synthwave": "Synthwave", "Light": "Hell", "Contrast": "Kontrast",
+    "Nebula": "Nebel", "Aurora": "Polarlicht", "Waves": "Wellen", "Mountains": "Berge", "Topo": "Höhenlinien",
+    "Hexagon": "Waben", "Lines": "Linien", "Bubbles": "Blasen", "Blocks": "Kacheln",
     "Background picture: 480 x 272 pixels fits exactly. Other sizes are scaled to fill the display "
     "and cut at the edges. PNG, JPG, WebP, BMP or GIF (no animation). It is shown with 256 colours, "
     "so soft gradients can show steps. Dark, calm pictures keep names and icons readable; the "
@@ -126,7 +215,7 @@ DE = {
     "Right-side buttons  (set what a press does)": "Tasten rechts  (was ein Druck auslöst)",
     "Headphone dial  (set which audio lane it controls)": "Kopfhörerregler  (was er steuert)",
     "Button": "Taste", "Dial": "Regler", "Lane (audio match)": "Quelle", "Invert": "Umkehren",
-    "Mute": "Lautsprecher", "Link": "Link", "Next page": "Nächste Seite",
+    "Speaker": "Lautsprecher", "Mute": "Stumm", "Link": "Link", "Next page": "Nächste Seite",
     "Creator / Audience": "Creator / Audience", "Headset": "Kopfhörer",
     "Action = what a button press does (mute a lane / run a command / switch page / none). The "
     "headphone dial drives its lane's volume.":
@@ -239,7 +328,7 @@ DE = {
     "Restart %s": "%s neu starten", "Quit %s": "%s beenden",
     # terminal
     "XLR microphone": "XLR-Mikrofon", "Line In": "Line In", "Optical": "Optisch",
-    "System": "System", "Game": "Spiel", "Chat": "Chat", "Music": "Musik", "Aux": "Aux",
+    "System": "System",
     "Hercules Stream 200 XLR   Page: %s (%d/%d)": "Hercules Stream 200 XLR   Seite: %s (%d/%d)",
     "Knob             Volume                    Level":
         "Regler           Lautstärke                Pegel",
@@ -263,6 +352,11 @@ DE = {
     "\nConnection to the Hercules lost (%s).": "\nVerbindung zum Hercules verloren (%s).",
     "\nLoading the new settings ...": "\nNeue Einstellungen werden geladen ...",
     "\nstopping.": "\nWird beendet.",
+    # locked window
+    "Lock: use the device from here": "Sperren: das Gerät von hier bedienen",
+    "Back to the settings": "Zurück zu den Einstellungen",
+    "Only on the device": "Geht nur am Gerät",
+    "Always keep this window in front": "Dieses Fenster immer im Vordergrund",
 }
 
 
@@ -280,7 +374,14 @@ def selftest():
                     bad.append("%s: %r" % (name, n.args[0].value))
     fields = re.compile(r"%[+0-9.]*[a-z%]")
     bad += ["placeholders: %r" % k for k, v in DE.items() if fields.findall(k) != fields.findall(v)]
+    for code in LANGUAGES:
+        if code not in ("en", "de"):
+            words = table(code)
+            bad += ["%s: missing %r" % (code, k) for k in DE if k not in words and k != "GUIDE.md"]
+            bad += ["%s: unknown %r" % (code, k) for k in words if k not in DE]
+            bad += ["%s: placeholders: %r" % (code, k) for k, v in words.items()
+                    if fields.findall(k) != fields.findall(v)]
     for b in bad:
         print("  i18n " + b)
-    print("  i18n: %d texts in German: %s" % (len(DE), "OK" if not bad else "FAIL"))
+    print("  i18n: %d texts in %d languages: %s" % (len(DE), len(LANGUAGES), "OK" if not bad else "FAIL"))
     return not bad
