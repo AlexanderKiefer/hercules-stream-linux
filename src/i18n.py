@@ -352,10 +352,10 @@ DE = {
     "\nConnection to the Hercules lost (%s).": "\nVerbindung zum Hercules verloren (%s).",
     "\nLoading the new settings ...": "\nNeue Einstellungen werden geladen ...",
     "\nstopping.": "\nWird beendet.",
-    # locked window
-    "Lock: use the device from here": "Sperren: das Gerät von hier bedienen",
+    # streamer mode (locked window)
+    "Streamer mode: use the device from here": "Streamer-Modus: das Gerät von hier bedienen",
     "Back to the settings": "Zurück zu den Einstellungen",
-    "Only on the device": "Geht nur am Gerät",
+    "Headphone symbol: the mix you hear": "Kopfhörersymbol: der Mix, den du hörst",
     "Always keep this window in front": "Dieses Fenster immer im Vordergrund",
 }
 

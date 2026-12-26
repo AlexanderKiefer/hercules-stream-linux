@@ -74,6 +74,16 @@ def only_window(name):
     return f
 
 
+def is_open(name):
+    """Is there a window that only_window(name) and bring_up() made?"""
+    rt = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
+    try:
+        with open(os.path.join(rt, "hercules-stream-%s.lock" % name)) as f:
+            return _handles(int(f.read()), signal.SIGUSR1)
+    except (OSError, ValueError):
+        return False
+
+
 def open_editor(cfgpath):
     """The settings window as its own process; an open one comes to the front. False without Tk."""
     if not all(importlib.util.find_spec(m) for m in ("tkinter", "PIL")):

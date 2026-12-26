@@ -103,6 +103,15 @@ def knob(th, percent, muted):
     return p.done()
 
 
+def phones(th):
+    """Small headphones on a side button: this mix is the one you hear."""
+    p = _Pen(th, (24, 21), mix(th.device, "#ffffff", .07))
+    p.arc(12, 11, 7, 180, 0, "#d8d8e0", 2)
+    for x in (5.5, 18.5):
+        p.line([(x, 11), (x, 17)], "#d8d8e0", 4)
+    return p.done()
+
+
 def body(th, place):
     """The device without the display; the chosen control is marked in the accent colour."""
     p = _Pen(th, (W, H), th.panel)
@@ -183,7 +192,11 @@ class DeviceView(tk.Canvas):
         self.toggle = lambda: None                         # a click on the padlock
         self.text = self.over = None                       # shown at the bottom instead of the name
         self.pressed = self.turning = self.wheel = None
-        self.now, self.set, self.last = [None] * 4, {}, None    # volumes; knob -> (percent, until, still held)
+        self.now, self.last = [None] * 4, None             # volumes per knob: [creator, audience] or [program]
+        self.set = {}                                      # knob -> (the same as turned here, until; None = still held)
+        self.mix = self.heard = None                       # the mix the knobs here change, the one the device plays
+        self.linked = False                                # the knobs here change both
+        self.phones = ImageTk.PhotoImage(phones(th), master=self)
         self.knob = lru_cache(maxsize=256)(lambda *a: ImageTk.PhotoImage(knob(th, *a), master=self))
         for event, step in (("<Button-4>", -1), ("<Button-5>", 1)):
             self.bind(event, lambda e, s=step: self._wheel(e, s))
@@ -205,8 +218,11 @@ class DeviceView(tk.Canvas):
             self._line()
 
     def _line(self):
-        text = (T("Back to the settings") if self.locked else T("Lock: use the device from here")) if (
-            self.over == ("lock", 0)) else self.text
+        text = self.text
+        if self.over == ("lock", 0):
+            text = T("Back to the settings") if self.locked else T("Streamer mode: use the device from here")
+        elif self.locked and self.over == ("side", "creator"):
+            text = T("Headphone symbol: the mix you hear")
         self.itemconfigure("line", text=text or "STREAM 200 XLR", fill=self.th.accent if text else "#8a8a96")
 
     def say(self, text):
@@ -221,27 +237,47 @@ class DeviceView(tk.Canvas):
             hit = self._at(e.x, e.y)
             if hit and hit[0] == "knob":
                 c = hit[1]
-                v = self.set[c][0] if c in self.set else self.now[c]
-                if v is not None:
-                    self._aim(c, v - 2 * step)
+                levels = self.set[c][0] if c in self.set else self.now[c]
+                if levels:
+                    self._aim(c, levels, -2 * step)
                     if self.wheel:
                         self.after_cancel(self.wheel[0])
                         if self.wheel[1] != c:
                             self._send(self.wheel[1])
                     self.wheel = self.after(200, lambda: self._send(c)), c     # once, when it rests
 
-    def _aim(self, c, percent):
-        """Turn knob c in the picture. The device follows with _send()."""
-        self.set[c] = max(0, min(100, percent)), None
+    def _mine(self, c):
+        """Which of its volumes knob c changes."""
+        return range(len(self.now[c])) if self.linked or len(self.now[c]) == 1 else (self.mix,)
+
+    def _aim(self, c, levels, by):
+        """Turn knob c in the picture, `by` percent from `levels`. The device follows with _send()."""
+        self.set[c] = [max(0, min(100, v + by)) if k in self._mine(c) else v for k, v in enumerate(levels)], None
         self.live(*self.last)
 
     def _send(self, c):
         self.wheel = None
-        if c in self.set and self.locked:
-            v = self.set[c][0]
-            self.set[c] = v, time.monotonic() + 1.5        # until the device reports it
-            self.locked("set", c, v)
+        if c in self.set and self.now[c] and self.locked:
+            levels = self.set[c][0]
+            self.set[c] = levels, time.monotonic() + 1.5   # until the device reports it
+            self.locked("set", c, [v if k in self._mine(c) else None for k, v in enumerate(levels)])
             self.live(*self.last)
+
+    def _virtual(self, what, x):
+        """The device switches these two only by itself. Here they choose what the knobs of the picture change."""
+        if self.heard is None:
+            return
+        if what == "link":
+            self.linked = not self.linked
+        else:
+            self.mix = int(x >= 582)
+        self.live(*self.last)
+
+    def release(self):
+        """The window is no longer locked."""
+        self.set.clear()
+        self.mix = self.heard = None
+        self.linked = False
 
     # ---- locked: the picture operates the device
 
@@ -259,22 +295,24 @@ class DeviceView(tk.Canvas):
             self.turning = [what, e.x - e.y, self.now[what], False]     # a click pushes it, dragging turns it
         elif hit != ("side", "headset"):
             self.pressed = "act%d" % (what + 1) if kind == "button" else what
+            if what in ("link", "creator"):
+                self._virtual(what, e.x)
             self.locked("button", self.pressed, "press")
 
     def _turn(self, e):
         if self.turning:
-            what, start, level, moved = self.turning
+            what, start, levels, moved = self.turning
             way = e.x - e.y - start                        # up and right = louder
-            if level is not None and (moved or abs(way) >= 6):
+            if levels and self.now[what] and (moved or abs(way) >= 6):
                 self.turning[3] = True
-                self._aim(what, level + round(way / 2))
+                self._aim(what, levels, round(way / 2))
 
     def _let_go(self):
         turning, pressed, self.turning, self.pressed = self.turning, self.pressed, None, None
         if turning and turning[3]:
             self._send(turning[0])
         elif turning:
-            self.locked("push", turning[0])
+            self.locked("push", turning[0], 3 if self.linked else 1 << (self.mix or 0))
         if pressed:
             self.locked("button", pressed, "release")
 
@@ -285,24 +323,27 @@ class DeviceView(tk.Canvas):
         self.last = state, programs
         s = state or {"bars": [None] * 4, "vol": [None] * 4, "muted": [0] * 4, "red": 0, "all": False, "mix": None, "head": 0}
 
+        if s["mix"] != self.heard:                         # changed at the device: the picture follows
+            self.heard = self.mix = s["mix"]
+
         def box(x0, y0, x1, y1, colour):
             self.create_rectangle(x0, y0, x1, y1, fill=colour, outline="", width=0, tags="live")
         for c, program in enumerate(programs):
             if program is None:
                 continue
             bars, vol = s["bars"][c], s["vol"][c]
-            mine = 0 if program or not s["mix"] else 1     # the bars the knob belongs to
-            self.now[c] = vol[mine] if vol and mine < len(vol) else None
-            v, until = self.set.get(c, (None, None))
-            if until and (time.monotonic() > until or self.now[c] is not None and abs(self.now[c] - v) <= 1):
-                del self.set[c]
-                v = None
-            if v is not None and vol:
-                vol = [v if k == mine else x for k, x in enumerate(vol)]
-                self.create_text(DISPLAY[0] + 60 + 120 * c, KNOB_Y, text=str(v), font=self.th.font(11, "bold"),
-                                 fill="#ffffff", tags=("live", "value"))
+            self.now[c] = vol
+            mine = 0 if program or not self.mix else 1     # the bars the knob belongs to
+            turned, until = self.set.get(c, (None, None))
+            if turned and vol and len(turned) == len(vol):
+                if until and (time.monotonic() > until or all(abs(a - b) <= 1 for a, b in zip(turned, vol))):
+                    del self.set[c]
+                else:
+                    vol = turned
+                    self.create_text(DISPLAY[0] + 60 + 120 * c, KNOB_Y, text=str(vol[mine]), fill="#ffffff",
+                                     font=self.th.font(11, "bold"), tags=("live", "value"))
             off = s["muted"][c]
-            if self.now[c] is not None:
+            if vol:
                 self.create_image(DISPLAY[0] + 60 + 120 * c, KNOB_Y, tags="live",
                                   image=self.knob(vol[mine], bool(off == 3 or off >> mine & 1)))
             for k, x in enumerate((59,) if program else (44, 73)):
@@ -326,7 +367,13 @@ class DeviceView(tk.Canvas):
             x0, y0, x1, y1 = SIDE["mute"]
             self.create_rectangle(x0 + 3, y0 + 3, x1 - 3, y1 - 3, outline=RED, width=2, tags="live")
         for k in (0, 1):
-            self.itemconfigure("mix%d" % k, fill=self.th.accent if s["mix"] == k else "#d8d8e0")
+            self.itemconfigure("mix%d" % k, fill=self.th.accent if self.mix is not None and (
+                self.linked or self.mix == k) else "#d8d8e0")
+        if self.heard is not None:
+            self.create_image((549, 615)[self.heard], 317, image=self.phones, tags="live")
+        if self.linked:
+            x0, y0, x1, y1 = SIDE["link"]
+            self.create_rectangle(x0 + 3, y0 + 3, x1 - 3, y1 - 3, outline=self.th.accent, width=2, tags="live")
         if s["head"]:
             r = DIAL_R - 4.5
             self.create_arc(DIAL[0] - r, DIAL[1] - r, DIAL[0] + r, DIAL[1] + r, start=238, style="arc", width=5,

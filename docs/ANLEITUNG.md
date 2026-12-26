@@ -69,6 +69,8 @@ Die Helligkeit stellst du mit der Taste auf der Rückseite ein (drei Stufen).
 
 ## Einstellungen ändern
 
+![Einstellungen](images/settings.png)
+
 Klick auf das Symbol im Tray, dann **Einstellungen…**.
 
 - Änderungen erscheinen sofort am Gerät. **Speichern** behält sie, **Verwerfen** holt den gespeicherten Stand zurück.
@@ -98,16 +100,23 @@ Quellen und Aktionen lassen sich von rechts auf das Bild ziehen.
 
 Eigene Symbole: am besten ein quadratisches PNG mit transparentem Hintergrund, angezeigt mit 32 x 32 Pixeln.
 
-## Gerät im Fenster bedienen
+## Streamer-Modus
 
-Das **Schloss** unten links im Gerätebild blendet alle Einstellungen aus. Das Bild zeigt dann live Pegel, Lautstärken und
+![Streamer-Modus: das Gerät mit Live-Pegeln](images/streamer-mode.png)
+
+Das **Schloss** unten links im Gerätebild schaltet den Streamer-Modus ein: Alle Einstellungen verschwinden. Das Bild zeigt dann live Pegel, Lautstärken und
 Stummschaltungen, und Klicks bedienen das Gerät: Tasten drücken, Regler anklicken (stumm im gewählten Mix), Regler
 drehen mit Mausrad oder durch Ziehen (nach oben oder rechts = lauter). Der Ring am Regler zeigt die Lautstärke im
-gewählten Mix, das Gerät übernimmt sie beim Loslassen. Graue Balken sind stumm. Creator/Audience, Link und der Kopfhörerregler gehen nur am
-Gerät. Für „Optisch“ gibt es keinen Pegel. Ein zweiter Klick auf das Schloss holt die Einstellungen zurück. Im Theme Retro
+gewählten Mix, das Gerät übernimmt sie beim Loslassen. Graue Balken sind stumm. Der Kopfhörerregler geht nur am Gerät.
+
+**Creator/Audience und Link** legen im Fenster nur fest, was dessen Regler ändern: einen Mix oder mit Link beide zusammen.
+Ein kleines Kopfhörersymbol zeigt den Mix, den du hörst. Der, die LEDs und die Regler am Gerät lassen sich nur dort
+umschalten. Drückst du dort Creator/Audience, wechselt das Fenster mit.
+
+Für „Optisch“ gibt es keinen Pegel. Ein zweiter Klick auf das Schloss holt die Einstellungen zurück. Im Theme Retro
 gibt es das Schloss nicht.
 
-Beim Start öffnet sich das Fenster so, wie du es zuletzt genutzt hast, gesperrt oder nicht. Schließt du es, läuft die
+Beim Start öffnet sich das Fenster so, wie du es zuletzt genutzt hast, im Streamer-Modus oder nicht. Schließt du es, läuft die
 Software im Tray weiter. Unter **Einstellungen** lässt sich das Fenster immer im Vordergrund halten.
 
 ## Wenn etwas nicht klappt
@@ -117,6 +126,7 @@ Software im Tray weiter. Unter **Einstellungen** lässt sich das Fenster immer i
 | `Hercules_System` fehlt | In den Toneinstellungen beim Hercules das Profil „Mehrkanal“ oder „Pro Audio“ wählen, Software neu starten |
 | Kein Ton aus einem Programm | Ausgabe des Programms auf „Default“ oder `Hercules_System` stellen, Balken und Stummschaltung prüfen |
 | Andere hören deine Spiele oder sich selbst | Als Mikrofon **Hercules_XLR_Pure** statt „Multichannel“ wählen |
+| Dich hört trotzdem niemand, der XLR-Balken im Streamer-Modus bleibt leer | `alsamixer` öffnen, mit F6 das Hercules wählen, F4 drücken und jeden stummen Aufnahmekanal einschalten (Leertaste oder M) |
 | Niemand hört dich | **Mute XLR** und das Mikrofon in Discord prüfen |
 | Display zeigt das Herstellerbild | 8 Sekunden warten, sonst Software neu starten |
 | Nach dem Ausstecken sind Lautstärken anders | Das Gerät vergisst sie ohne Strom, einmal neu einstellen |

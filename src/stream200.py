@@ -644,7 +644,8 @@ class _Daemon:
 
     def remote(self, msg):
         """A click in the locked editor window. The device does some things by itself when its own
-        controls are used; those are done here."""
+        controls are used; those are done here. ["push", knob, mixes]: 1 creator, 2 audience, 3 both;
+        ["set", knob, [creator, audience] or [program]] in percent, None = leave it."""
         kind, what, val = (list(msg) + [None])[:3]
         if kind == "button" and what in (*ACTION_BTNS, "mute", "page", "link", "creator"):
             if val in ("press", "release"):
@@ -657,15 +658,14 @@ class _Daemon:
             if kind == "push":
                 if track is None:
                     self.handle(("button", LANE_PUSHES[what], "press"))
-                elif self.mutes:                # like the device: only in the selected mix
-                    self.mutes.toggle(1 << track + 8 * self.mix)
-            elif isinstance(val, int):              # the volume, when the mouse button is let go
-                val = max(0, min(100, val))
-                if track is None:
-                    if lane:
-                        self._volume(lane, val, False)
-                elif self.mutes:
-                    self.mutes.level(track, *((val, None) if not self.mix else (None, val)))
+                elif self.mutes and val in (1, 2, 3):
+                    self.mutes.toggle(sum(1 << track + 8 * m for m in (0, 1) if val >> m & 1))
+            elif isinstance(val, list) and all(v is None or isinstance(v, int) and 0 <= v <= 100 for v in val):
+                if track is None:                   # the volume, when the mouse button is let go
+                    if lane and len(val) == 1 and val[0] is not None:
+                        self._volume(lane, val[0], False)
+                elif self.mutes and len(val) == 2:
+                    self.mutes.level(track, *val)
 
     def handle(self, ev):
         kind, name, val = ev

@@ -10,6 +10,7 @@ from tkinter import ttk
 
 import audio
 import configui
+import daemonctl
 import firstrun
 import themes
 from i18n import T
@@ -87,6 +88,10 @@ class Welcome:
 if __name__ == "__main__":
     if audio.toml is None:
         sys.exit("needs Python 3.11+ (tomllib)")
+    lock = daemonctl.only_window("welcome")
+    if lock is None:
+        sys.exit()
     root = tk.Tk()
     Welcome(root)
+    daemonctl.bring_up(root, lambda: True)       # the settings window opens at the same time
     root.mainloop()

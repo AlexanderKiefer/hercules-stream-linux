@@ -140,5 +140,5 @@ if __name__ == "__main__":
     root = tk.Tk()
     themes.use(root)
     UpdateWindow(root, *sys.argv[1:3])
-    daemonctl.bring_up(root)
+    daemonctl.bring_up(root, lambda: True)
     root.mainloop()

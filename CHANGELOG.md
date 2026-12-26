@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-26
+
 ### Added
 - **New editor:** the device is shown as a picture. Click a knob, a button or a page to set it up.
 - **Themes** for the windows: Night, Round, Square, Pixel, Ocean, Synthwave, Light, Contrast and Retro, which is
@@ -26,20 +28,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Five more languages:** French, Spanish, Brazilian Portuguese, Italian and Polish. They were translated with the
   help of AI, corrections are welcome (`languages/README.md`).
 - Settings: a switch brings the start message with the sound settings back.
-- **Lock** at the bottom left of the editor: only the picture of the device stays and shows levels, volumes and mutes
-  live. Buttons can be pressed, knobs pushed and turned (wheel or drag) with the mouse. The next start opens the window
-  the same way. Not in the Retro theme.
+- **Streamer mode**, the padlock at the bottom left of the editor: only the picture of the device stays and shows
+  levels, volumes and mutes live. Buttons can be pressed, knobs pushed and turned (wheel or drag) with the mouse.
+  Creator/Audience and Link choose there which mix the knobs of the window change; what you hear stays as set on
+  the device. The next start opens the window the same way. Not in the Retro theme.
 - **The window opens when the software starts**, also at login. Closing it leaves the software in the tray. Starting the
   software a second time shows the window again.
-- **Always in front**: a new setting keeps the window above all others.
-- Many level changes in a row no longer pile up: only the latest one is sent to the device.
+- **Always in front**: a new setting keeps the window above all others, except the start message and the update window.
 - The editor suggests a name and an icon that fit the chosen source or action.
 
 ### Changed
+- Many level changes in a row no longer pile up: only the latest one is sent to the device.
 - A new page starts empty, without Master on the first knob.
 - Programs started by a button no longer get the environment of the AppImage.
 
 ### Fixed
+- The editor did not open when another version of the software was already running.
 - An editor still open after quitting lost its pictures and could not be closed any more. Quit now closes it too and
   offers to save first.
 - After changing the language, the editor could be opened a second time.

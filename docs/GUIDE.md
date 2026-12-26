@@ -69,6 +69,8 @@ Set the brightness with the button on the back (three steps).
 
 ## Changing settings
 
+![Settings](images/settings.png)
+
 Click the tray icon, then **Configure…**.
 
 - Changes appear on the device at once. **Save** keeps them, **Revert** goes back to the saved state.
@@ -98,15 +100,22 @@ and actions can be dragged from the right onto the picture.
 
 Own icons: best a square PNG with a transparent background, shown with 32 x 32 pixels.
 
-## Using the device from the window
+## Streamer mode
 
-The **padlock** at the bottom left of the picture hides all settings. The picture then shows levels, volumes and mutes live,
+![Streamer mode: the device with live levels](images/streamer-mode.png)
+
+The **padlock** at the bottom left of the picture switches the streamer mode on: all settings are hidden. The picture then shows levels, volumes and mutes live,
 and clicks operate the device: press buttons, click a knob (mutes it in the selected mix), turn a knob with the wheel or
 by dragging (up or right = louder). The ring around the knob shows the volume in the selected mix; the device takes it over
-when you let go. Grey bars are muted. Creator/Audience, Link and the headphone dial only work on the device. There is no level for
-Optical. A second click on the padlock brings the settings back. The Retro theme has no padlock.
+when you let go. Grey bars are muted. The headphone dial only works on the device.
 
-The window opens when the software starts, locked or not, as you last used it. Closing it leaves the software in the tray.
+**Creator/Audience and Link** in the window only choose what its knobs change: one mix or, with Link, both together. A small
+headphone symbol marks the mix you hear; that one, the lights and the knobs of the device are only switched on the device.
+Pressing Creator/Audience there switches the window too.
+
+There is no level for Optical. A second click on the padlock brings the settings back. The Retro theme has no padlock.
+
+The window opens when the software starts, in streamer mode or not, as you last used it. Closing it leaves the software in the tray.
 Under **Settings** you can keep the window always in front.
 
 ## If something does not work
@@ -116,6 +125,7 @@ Under **Settings** you can keep the window always in front.
 | `Hercules_System` is missing | Select the "Multichannel" or "Pro Audio" profile for the Hercules in the sound settings, restart the software |
 | No sound from a program | Set its output to "Default" or `Hercules_System`, check level and mute |
 | Others hear your games or themselves | Select **Hercules_XLR_Pure** as microphone instead of "Multichannel" |
+| Still nobody hears you, the XLR bar stays empty in streamer mode | Open `alsamixer`, choose the Hercules with F6, press F4 and switch on every muted capture channel (space or M) |
 | Nobody hears you | Check **Mute XLR** and the microphone selected in Discord |
 | The display shows the factory picture | Wait 8 seconds, otherwise restart the software |
 | Volumes differ after unplugging | The device forgets them without power, set them again |

@@ -406,6 +406,7 @@ class ConfigUI:
         self.th = themes.use(root)
         self.link = getattr(self, "link", None)          # livelink.Client while the window is locked
         self._live_key = None
+        self._raised = time.monotonic() + 1
         self.place = getattr(self, "place", ("knob", 0))         # the control chosen on the device
         import firstrun
         self.welcome_var = tk.BooleanVar(value=firstrun.welcome_on())
@@ -503,7 +504,7 @@ class ConfigUI:
             self.root.after_cancel(self._link_job)
             self.link.close()
             self.link = self.canvas.locked = None
-            self.canvas.set.clear()
+            self.canvas.release()
             self.canvas.say(None)
             self.main.configure(padding=14)
             self.canvas.master.pack_forget()
@@ -540,9 +541,6 @@ class ConfigUI:
         if what[0] == "page":
             self._asked = time.monotonic()
         self.link.send(*what)
-        if what[1:] in (("link", "press"), ("creator", "press")):
-            self.canvas.say(T("Only on the device"))
-            self.root.after(2500, lambda: self.link and self.canvas.say(None))
 
     def _follow_device(self):
         """Bars, volumes, mutes and page, as the software reports them."""
@@ -1419,7 +1417,7 @@ class ConfigUI:
                                              "there switches it off here too."))
         ttk.Checkbutton(f, text=T("Always keep this window in front"), variable=self.front_var, command=lambda: (
             mark(front_marker(), self.front_var.get()),
-            self.root.attributes("-topmost", self.front_var.get()))).pack(anchor="w", pady=(0, 14))
+            self._keep_front())).pack(anchor="w", pady=(0, 14))
 
         def line(text, pady=(0, 4), **kw):
             ttk.Label(f, text=text, wraplength=490 if self.th.classic else SIDE_W, justify="left", **kw).pack(anchor="w", pady=pady)
@@ -1576,12 +1574,24 @@ class ConfigUI:
         import firstrun
         if self.welcome_var.get() != firstrun.welcome_on():          # switched off in its own window
             self.welcome_var.set(firstrun.welcome_on())
+        if time.monotonic() > self._raised:      # bring_up() has let go
+            self._keep_front()
         self._device_job = self.root.after(1000, self._show_device)
+
+    def in_front(self):
+        """Above all other windows? Not while the start message or the update window would be behind it."""
+        return self.front_var.get() and not any(map(daemonctl.is_open, ("welcome", "update")))
+
+    def _keep_front(self):
+        if bool(self.root.attributes("-topmost")) != self.in_front():
+            self.root.attributes("-topmost", self.in_front())
 
     def _follow_update(self):
         """The software was started again from another file, as after an update: this window still is
         the old program. Close it and open the editor of the new one. True if this one is closed."""
         # asked in Tcl: tkinter's grab_current() fails while the list of a combobox is open
+        if not hasattr(self, "_clean"):          # still being built
+            return False
         if not os.environ.get("APPIMAGE") or str(self.root.tk.call("grab", "current", self.root)):
             return False
         new = daemonctl.daemon_program()
@@ -2066,7 +2076,7 @@ def main():
     ui.lock = lock
     if os.path.exists(locked_marker()) and not ui.th.classic:
         ui.toggle_lock()
-    daemonctl.bring_up(root, ui.front_var.get)
+    daemonctl.bring_up(root, ui.in_front)
     signal.signal(signal.SIGUSR2, lambda *_: root.after_idle(ui.quit))       # Quit in the tray menu
     root.mainloop()
 

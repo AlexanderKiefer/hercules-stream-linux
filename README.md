@@ -6,6 +6,14 @@ affiliated with Hercules or Guillemot.
 The Stream 200 XLR mixes its audio itself. This software gives it the configuration it needs,
 creates one PipeWire output per mixer track and moves your programs to the right one.
 
+![Streamer mode: the device in the window, with live levels](docs/images/streamer-mode.png)
+
+*Streamer mode: live levels, and the device can be used with the mouse.*
+
+![Settings: click a knob or button in the picture to set it up](docs/images/settings.png)
+
+*Settings: click a knob, a button or a page in the picture to set it up. The program speaks seven languages.*
+
 **How to use it:** [Quick guide](docs/GUIDE.md) · [Kurzanleitung (Deutsch)](docs/ANLEITUNG.md)
 
 ## What works
@@ -22,6 +30,7 @@ creates one PipeWire output per mixer track and moves your programs to the right
 - **Automatic routing:** Discord and games go to their own output when they start.
 - **Microphone source** `Hercules_XLR_Pure`: only the XLR microphone, no game or system sound.
 - **Editor** with a picture of the device to click on and [themes](themes/README.md).
+- **Streamer mode:** the window shows only the device, live, and you can use it with the mouse.
 - **Display:** your own background, icons, names and bar colours; the device moves the level bars.
 - **Buttons:** page turns the page, the speaker button mutes every track in the device, link and
   creator/audience keep their built-in function. Muting the microphone also mutes it inside the device.

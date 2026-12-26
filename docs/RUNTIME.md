@@ -123,6 +123,6 @@ raw-file editing when Tk/PIL are missing. The AppImage already bundles `_tkinter
 (python-appimage ships them) — `AppRun` re-exports `TCL_LIBRARY`/`TK_LIBRARY` so the editor runs
 from the AppImage too.
 
-**Locked window** (`src/livelink.py`): the editor connects to `$XDG_RUNTIME_DIR/hercules-stream.sock`, one JSON value per
+**Streamer mode**, the locked window (`src/livelink.py`): the editor connects to `$XDG_RUNTIME_DIR/hercules-stream.sock`, one JSON value per
 line. The daemon sends page, volumes, mutes, mix and levels 20 times a second, the editor sends clicks (`_Daemon.remote`).
 The telemetry holds no sound levels, so they are measured with `parec` on the PC, only while a window is locked.
